@@ -15,7 +15,7 @@
 2. [Workers AI を使う場合の設定](docs/analysis.md) — 初期値は無効。準備判定は AI の肯定・否定を優先し、不明時は正規表現に戻る。運用時は解析結果を D1 に保存。手元の過去ログだけで試す場合は [ローカル解析](docs/analysis.md#ローカル履歴を解析して比較する) を参照。
 3. [時系列検証](docs/backtest.md) — `node scripts/backtest.js private/history.json --tune-only > private/tune.json` と `node scripts/report.js private/tune.json > private/tune.md` で前半を確認。調整後に --tune-only を外し別ファイルに出力する。後半で比較し、採否と件数を記録する。
 
-旧版から更新する場合も D1 マイグレーション（0003_poll.sql まで）と [Cron・取得方式の設定更新](docs/sources.md) が必要。local は npm run dev、本番は下記の migrations apply を先に実行する。
+旧版から更新する場合も D1 マイグレーション（0005_forecasts.sql まで）と [Cron・取得方式の設定更新](docs/sources.md) が必要。local は npm run dev、本番は下記の migrations apply を先に実行する。
 
 ## ローカルで起動
 
@@ -57,6 +57,8 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、D1 の変更番号で別インスタンスからの更新も検知する。表示中の1端末につき最大約2,880回/日の定期確認が発生する。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
 
 ## 設計と保守
+
+[取得遅延・予測誤差の集計](docs/audit.md) は `node scripts/audit.js --days 7` で実行できる。
 
 [調査・設計](docs/design.md) / [取得の差し替えとVM運用](docs/sources.md) / [営業予測と月次評価](docs/tuning.md) / [終電計算と係数の調整](docs/train.md)
 

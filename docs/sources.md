@@ -5,7 +5,7 @@
 ## FxTwitter v2（推奨）
 
 - `SOURCE_MODE=fx` で両アカウントの [タイムライン](https://api.fxtwitter.com/2/profile/menya6tousei/statuses?count=10&with_replies=1) を取得する。API キーは不要。with_replies=1 は取得を安定させるために指定する。返信、リポスト、返信先の他人の投稿を除外し、数値の著者 ID とハンドルを確認する。投稿 ID は文字列のまま重複排除。user timeline には count より多くの項目が含まれる場合もあるため新着順に最大10件を保存する。
-- 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.local.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":"teapawt"` を指定し、triggers.crons を `["* * * * *"]` に更新する。0003_poll.sql まで適用してからデプロイする。
+- 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.local.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":"teapawt"` を指定し、triggers.crons を `["* * * * *"]` に更新する。0005_forecasts.sql まで適用してからデプロイする。
 - Workers では1分ごとの Cron 開始時と開始約30秒後に取得する。最初の処理が30秒以上かかれば2回目を省略。通常時は合計4リクエスト/分。Free の CPU 上限に達する場合は FX_INTERVAL_SECONDS を文字列の 60 にすると毎分1回になる。mirror と json は5分ごと。AI は有効時に毎分最大1件、日次上限は変わらない。
 - アカウント別に失敗回数と次回試行時刻を D1 に保存する。失敗後は1、2、4、8、15分の順に待ち、成功で解除。Retry-After が長ければそちらを優先。429 や Retry-After 指定時は予備経路でも同じサービスに問い合わせない。
 - `FX_FALLBACK=teapawt` は主経路の失敗時に [公開プロフィール](https://teapawt.net/menya6tousei) から直近10件の投稿 ID を探し、新しい候補を最大3件 FxTwitter の個別 API で照合する。予備経路の問い合わせは各アカウントにつき最短5分間隔。FxTwitter 全体が停止した場合は取得できない。無効にするには値を空にする。[自動アクセスに関する記載](https://teapawt.net/robots.txt) を確認し、検索ページは使用しない。

@@ -190,6 +190,9 @@ export async function clean(db) {
     db
       .prepare("DELETE FROM poll_log WHERE startedAt < ?")
       .bind(Date.now() - 30 * 86400000),
+    db
+      .prepare("DELETE FROM forecast_log WHERE capturedAt<?")
+      .bind(Date.now() - 90 * 86400000),
     db.prepare("DELETE FROM reports WHERE date < date('now','-30 days')"),
   ]);
 }

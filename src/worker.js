@@ -1,3 +1,4 @@
+import { saveForecast, needsForecast, modelName } from "./snapshots.js";
 import { analyzeNext, decoded } from "./analysis.js";
 import { member } from "./auth.js";
 import {
@@ -30,7 +31,7 @@ async function dashboard(db, useAI, since) {
   ]);
   // Refresh time-dependent estimates every five minutes, immediately on data changes.
   const version =
-    revision + "-" + Math.floor(now / 300000) + "-" + Number(useAI);
+    revision + "-" + Math.floor(now / 300000) + "-" + modelName(useAI);
   if (since === version) return { version, health };
   if (cached?.version === version && now - cached.at < 60000)
     return {
@@ -65,7 +66,13 @@ async function dashboard(db, useAI, since) {
     sources,
     reports,
   };
-  cached = { at: now, value, version };
+  try {
+    await saveForecast(db, value, modelName(useAI), now);
+    cached = { at: now, value, version };
+  } catch (err) {
+    // Never take the dashboard down because its audit write failed.
+    console.error("forecast_log", err.name);
+  }
   return value;
 }
 async function handle(req, env) {
@@ -126,6 +133,15 @@ async function handle(req, env) {
   }
   return json({ error: "対象がありません" }, 404);
 }
+async function checkpoint(env) {
+  const useAI = env.AI_ENABLED === "true";
+  try {
+    if (await needsForecast(env.DB, modelName(useAI), Date.now()))
+      await dashboard(env.DB, useAI);
+  } catch (err) {
+    console.error("forecast checkpoint", err.name);
+  }
+}
 export default {
   async fetch(req, env) {
     try {
@@ -143,8 +159,14 @@ export default {
     if (fast || (env.SOURCE_MODE !== "disabled" && minute % 5 === 0))
       await sync(env.DB, env, fetchPosts, start, scheduledAt);
     if (minute === 0) await clean(env.DB);
+    await checkpoint(env);
     const jobs = [];
-    if (env.AI_ENABLED === "true") jobs.push(analyzeNext(env.DB, env.AI));
+    if (env.AI_ENABLED === "true")
+      jobs.push(
+        analyzeNext(env.DB, env.AI).then((state) =>
+          state === "ok" ? checkpoint(env) : null,
+        ),
+      );
     if (
       fast &&
       env.FX_INTERVAL_SECONDS === "30" &&
@@ -154,7 +176,9 @@ export default {
         new Promise((resolve) =>
           setTimeout(resolve, 30000 - (Date.now() - start)),
         ).then(() =>
-          sync(env.DB, env, fetchPosts, Date.now(), scheduledAt + 30000),
+          sync(env.DB, env, fetchPosts, Date.now(), scheduledAt + 30000).then(
+            (rows) => (rows.some((r) => r.newCount) ? checkpoint(env) : null),
+          ),
         ),
       );
     }

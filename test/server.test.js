@@ -55,6 +55,7 @@ function memoryDB() {
   sqlite.exec(readFileSync("migrations/0002_analysis.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0003_poll.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0004_observations.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0005_forecasts.sql", "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -64,10 +65,11 @@ function memoryDB() {
             run: () => sqlite.prepare(sql).run(...params),
           };
         },
+        all: () => ({ results: sqlite.prepare(sql).all() }),
         run: () => sqlite.prepare(sql).run(),
       };
     },
-    batch: (ops) => ops.map((op) => op.run()),
+    batch: (ops) => ops.map((op) => (op.all ? op.all() : op.run())),
   };
   return { sqlite, db };
 }
@@ -277,4 +279,58 @@ test("主経路の障害と予備取得の成功を分け、重複取得で初�
     sqlite.prepare("SELECT initial FROM posts WHERE id='2'").get().initial,
     0,
   );
+});
+
+test("予測の重複記録を避け、変更・時間経過と保存期限を反映する", async () => {
+  const { saveForecast, needsForecast } = await import("../src/snapshots.js");
+  const { clean } = await import("../src/store.js");
+  const { sqlite, db } = memoryDB();
+  const now = Date.parse("2026-12-19T20:00:00+09:00");
+  sqlite.exec("UPDATE changeset SET revision=7");
+  const model = "v1-rules";
+  const value = {
+    version: "7-" + Math.floor(now / 300000) + "-" + model,
+    days: [
+      {
+        date: "2026-12-19",
+        status: "open",
+        start: 1260,
+        calls: [],
+        secret: "private",
+      },
+    ],
+    reports: [],
+  };
+  await saveForecast(db, value, model, now);
+  value.days[0].start = 1300;
+  await saveForecast(db, value, model, now + 1);
+  const rows = sqlite.prepare("SELECT * FROM forecast_log").all();
+  assert.equal(rows.length, 1);
+  assert.equal(JSON.parse(rows[0].days)[0].start, 1260);
+  assert.ok(!rows[0].days.includes("private"));
+  assert.deepEqual(JSON.parse(rows[0].blocks)[0], {
+    block: "A",
+    call: 1260,
+    bowl: 1310,
+  });
+  assert.equal(await needsForecast(db, model, now), false);
+  assert.equal(await needsForecast(db, model, now + 3600000), true);
+  sqlite.exec("UPDATE changeset SET revision=8");
+  assert.equal(await needsForecast(db, model, now), true);
+  sqlite.exec("UPDATE forecast_log SET capturedAt=1");
+  await clean(db);
+  assert.equal(
+    sqlite.prepare("SELECT count(*) n FROM forecast_log").get().n,
+    0,
+  );
+});
+test("閲覧がなくてもCronで週間予測を保存する", async () => {
+  const { sqlite, db } = memoryDB();
+  sqlite.exec("UPDATE changeset SET revision=777");
+  await worker.scheduled(
+    { scheduledTime: 60000 },
+    { DB: db, SOURCE_MODE: "disabled" },
+  );
+  const row = sqlite.prepare("SELECT * FROM forecast_log").get();
+  assert.equal(JSON.parse(row.days).length, 7);
 });

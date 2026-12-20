@@ -39,6 +39,10 @@ export function train(day, settings, reports = [], now = new Date()) {
   if (day.signupStatus === 'free')
     return unavailable('記帳解除中です。直接並ぶ場合の待ち時間は不明です。');
 
+  const midnight = Date.parse(day.date + 'T00:00:00+09:00');
+  const current = Math.floor((now.getTime() - midnight) / 60000);
+  const estimates = predictBlocks(day, reports, current);
+  if (!estimates.rows.length) return estimates;
   const deadline = trainMinute(settings.train);
   const walk = Number(settings.walk);
   const buffer = Number(settings.buffer);
@@ -48,11 +52,33 @@ export function train(day, settings, reports = [], now = new Date()) {
   ) {
     return unavailable('終電時刻と徒歩・余裕の分数を確認してください。');
   }
-  const midnight = Date.parse(day.date + 'T00:00:00+09:00');
-  const current = Math.floor((now.getTime() - midnight) / 60000);
   if (current >= deadline)
     return unavailable('この営業日の終電時刻を過ぎています。');
 
+  let last = null;
+  const rows = estimates.rows.map(({ block, call, bowl }) => {
+    const arrival = bowl + trainTuning.meal + walk;
+    const safe = arrival + buffer <= deadline;
+    if (safe) last = block;
+    return { block, call, arrival, safe };
+  });
+  return { last, rows, note: estimates.note };
+}
+
+// Shared with the Worker. No user-specific train times or walking speeds.
+export function blockForecast(day, reports, now) {
+  if (
+    day.status === 'closed' ||
+    day.status === 'ended' ||
+    day.signupStatus === 'free'
+  )
+    return [];
+  const current = Math.floor(
+    (+now - Date.parse(day.date + 'T00:00:00+09:00')) / 60000,
+  );
+  return predictBlocks(day, reports, current).rows;
+}
+function predictBlocks(day, reports, current) {
   const calls = (day.calls ?? []).slice().sort((a, b) => a.minute - b.minute);
   const latest = calls.at(-1);
   if (!latest && !Number.isInteger(day.start)) {
@@ -87,15 +113,11 @@ export function train(day, settings, reports = [], now = new Date()) {
     ? alphabet.length
     : Math.max(t.initialBlocks, next + 1);
   const rows = [];
-  let last = null;
+
   for (let i = next; i < Math.min(limit, alphabet.length); i++) {
     const call = firstCall + (i - next) * pace;
     if (Number.isInteger(day.end) && call >= day.end) break;
-    const arrival = call + wait + t.meal + walk;
-    const safe = arrival + buffer <= deadline;
-    const block = alphabet[i];
-    rows.push({ block, call, arrival, safe });
-    if (safe) last = block;
+    rows.push({ block: alphabet[i], call, bowl: call + wait });
   }
   if (!rows.length)
     return unavailable(
@@ -106,7 +128,7 @@ export function train(day, settings, reports = [], now = new Date()) {
     day.signupStatus === 'closed' ? '記帳終了・記帳済みの方向け。' : '';
   const anchor = latest ? latest.block + '呼出後' : '開店から';
   return {
-    last,
+    last: null,
     rows,
     note:
       signup +
