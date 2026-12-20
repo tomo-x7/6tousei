@@ -1,3 +1,4 @@
+import { analyzeNext, decoded } from "./analysis.js";
 import { member } from "./auth.js";
 import {
   sync,
@@ -16,7 +17,7 @@ const json = (value, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 let cached;
-async function dashboard(db) {
+async function dashboard(db, useAI) {
   const now = Date.now();
   if (cached && now - cached.at < 60000) return cached.value;
   const [
@@ -37,13 +38,14 @@ async function dashboard(db) {
       "SELECT date,block,minute FROM reports ORDER BY date DESC,minute DESC LIMIT 80",
     ),
   ]);
+  const storePosts = shop.map(decoded);
   const sources = accounts.map((account, i) => ({
     account,
     ...health.find((h) => h.account === account),
-    latest: (i ? calls : shop)[0] || null,
+    latest: (i ? calls : storePosts)[0] || null,
   }));
   const value = {
-    days: forecast([...shop, ...calls], new Date(now)),
+    days: forecast([...storePosts, ...calls], new Date(now), { useAI }),
     sources,
     reports,
   };
@@ -57,7 +59,7 @@ async function handle(req, env) {
   const url = new URL(req.url),
     db = env.DB;
   if (req.method === "GET" && url.pathname === "/api/dashboard")
-    return json(await dashboard(db));
+    return json(await dashboard(db, env.AI_ENABLED === "true"));
   if (req.method === "POST") {
     if (
       req.headers.get("Origin") !== url.origin ||
@@ -124,9 +126,8 @@ export default {
   async scheduled(_, env) {
     if (env.SOURCE_MODE === "disabled") {
       if (new Date().getUTCMinutes() < 5) await clean(env.DB);
-      return;
-    }
-    await sync(env.DB, env, fetchPosts);
+    } else await sync(env.DB, env, fetchPosts);
+    if (env.AI_ENABLED === "true") await analyzeNext(env.DB, env.AI);
     cached = null;
   },
 };

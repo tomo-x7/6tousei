@@ -19,5 +19,10 @@
     },
   ],
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": { "SOURCE_MODE": "disabled", "ACCESS_TEAM": "", "ACCESS_AUD": "" },
+  "vars": {
+    "AI_ENABLED": "false",
+    "SOURCE_MODE": "disabled",
+    "ACCESS_TEAM": "",
+    "ACCESS_AUD": "",
+  },
 }
