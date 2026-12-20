@@ -15,7 +15,7 @@
 2. [Workers AI を使う場合の設定](docs/analysis.md) — 初期値は無効。準備判定は AI の肯定・否定を優先し、不明時は正規表現に戻る。運用時は解析結果を D1 に保存。手元の過去ログだけで試す場合は [ローカル解析](docs/analysis.md#ローカル履歴を解析して比較する) を参照。
 3. [時系列検証](docs/backtest.md) — `node scripts/backtest.js private/history.json --tune-only > private/tune.json` と `node scripts/report.js private/tune.json > private/tune.md` で前半を確認。調整後に --tune-only を外し別ファイルに出力する。後半で比較し、採否と件数を記録する。
 
-旧版から更新する場合も D1 マイグレーションが必要。local は npm run dev、本番は下記の migrations apply を先に実行する。
+旧版から更新する場合も D1 マイグレーション（0003_poll.sql まで）と [Cron・取得方式の設定更新](docs/sources.md) が必要。local は npm run dev、本番は下記の migrations apply を先に実行する。
 
 ## ローカルで起動
 
@@ -28,13 +28,13 @@ npm run build
 npm run dev
 ```
 
-http://127.0.0.1:8787/ で確認。ローカルの DB は初回空。自動取得も初期状態では停止している。許可のある取得元を [取得手順](docs/sources.md) から選び、別ターミナルで以下を実行すると初期データを入れられる。更新は最長約60秒後。各回各アカウント10件まで。ページの更新ボタンは DB の再読込のみ。
+http://127.0.0.1:8787/ で確認。ローカルの DB は初回空。ローカル開発では Cron が自動実行されない。許可のある取得元を [取得手順](docs/sources.md) から選び、別ターミナルで以下を実行すると初期データを入れられる。表示中の画面は30秒ごとに変更を確認する。各回各アカウント10件まで。ページの更新ボタンは DB の再読込のみ。
 
 ```sh
-SOURCE_MODE=json FEED_URL='https://example.org/feeds/{account}.json' npm run collect
+SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 ```
 
-URL は自分のフィードに置き換える。ミラーの利用条件を満たす場合は `SOURCE_MODE=mirror npm run collect`。プロキシが必要な環境では `NODE_USE_ENV_PROXY=1` を追加。ネットワーク不要の例は `test/forecast.test.js` にある。ローカル限定の認証省略は `npm run dev` だけで有効化する。開発サーバーを外部へ転送しない。
+標準は FxTwitter v2、予備は teapawt 経由の個別投稿照合。ミラーの利用条件を満たす場合は `SOURCE_MODE=mirror npm run collect`。プロキシが必要な環境では `NODE_USE_ENV_PROXY=1` を追加。ネットワーク不要の例は `test/forecast.test.js` にある。ローカル限定の認証省略は `npm run dev` だけで有効化する。開発サーバーを外部へ転送しない。
 
 ## Cloudflare Free で限定運用
 
@@ -52,9 +52,9 @@ URL は自分のフィードに置き換える。ミラーの利用条件を満�
    npx wrangler d1 migrations apply DB --remote --config wrangler.local.jsonc
    npx wrangler deploy --config wrangler.local.jsonc
    ```
-6. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。5分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
+6. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
 
-投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、Worker の同一インスタンス内で最大60秒キャッシュする。別インスタンスの更新に遅れがあり得る。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
+投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、D1 の変更番号で別インスタンスからの更新も検知する。表示中の1端末につき最大約2,880回/日の定期確認が発生する。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
 
 ## 設計と保守
 

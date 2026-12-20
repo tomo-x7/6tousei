@@ -6,43 +6,113 @@ export function insert(db, p) {
     )
     .bind(p.id, p.account, p.createdAt, p.text);
 }
-export async function sync(db, env, fetchPosts) {
-  const stamp = new Date().toISOString();
-  await Promise.all(
+export async function sync(db, env, fetchPosts, now = Date.now()) {
+  return Promise.all(
     accounts.map(async (account) => {
+      const fx = env.SOURCE_MODE === "fx";
+      const prev = fx
+        ? (
+            await db
+              .prepare("SELECT * FROM sync WHERE account=?")
+              .bind(account)
+              .all()
+          ).results[0]
+        : null;
+      if (prev?.retryAt > now)
+        return { account, skip: true, retryAt: prev.retryAt };
       const { results } = await db
         .prepare(
-          "SELECT id FROM posts WHERE account=? ORDER BY createdAt DESC LIMIT 100",
+          "SELECT id FROM posts WHERE account=? ORDER BY createdAt DESC LIMIT ?",
         )
-        .bind(account)
+        .bind(account, fx ? 30 : 100)
         .all();
+      const known = new Set(results.map((p) => p.id));
       let posts = [],
-        error = null;
+        error = null,
+        provider = env.SOURCE_MODE ?? null,
+        failures = 0,
+        retryAt = 0,
+        backupAt = prev?.backupAt ?? 0;
       try {
-        posts = await fetchPosts(
-          account,
-          env,
-          new Set(results.map((p) => p.id)),
-        );
+        posts = await fetchPosts(account, env, known);
         if (posts.failedCount) error = "一部取得失敗";
       } catch (cause) {
         if (env.LOCAL === "true") console.warn(cause.message);
-        error = "取得失敗";
+        error =
+          "取得失敗" +
+          (Number.isInteger(cause.status) ? " HTTP " + cause.status : "");
+        if (fx) {
+          failures = (prev?.failures ?? 0) + 1;
+          retryAt = Math.max(
+            now + Math.min(15, 2 ** (failures - 1)) * 60000,
+            cause.retryAt || 0,
+          );
+          // The backup also uses FxTwitter for individual posts. Respect rate limits.
+          if (
+            env.FX_FALLBACK === "teapawt" &&
+            now >= backupAt &&
+            cause.status !== 429 &&
+            !cause.retryAt
+          ) {
+            backupAt = now + 300000;
+            try {
+              posts = await fetchPosts(
+                account,
+                { ...env, SOURCE_MODE: "teapawt" },
+                known,
+              );
+              provider = "teapawt";
+              error = posts.failedCount ? "予備取得が一部失敗" : null;
+            } catch (backup) {
+              retryAt = Math.max(retryAt, backup.retryAt || 0);
+              error += "・予備取得失敗";
+            }
+          } else if (prev?.provider === "teapawt" && backupAt > now) {
+            provider = "teapawt";
+          }
+        }
       }
+      const stamp = new Date(Math.max(now, Date.now())).toISOString();
       const writes = posts
         .filter((p) => p.account === account)
         .map((p) => insert(db, p));
       writes.push(
         db
           .prepare(
-            "INSERT INTO sync VALUES(?,?,?,?) ON CONFLICT(account) DO UPDATE SET checked=excluded.checked,success=COALESCE(excluded.success,sync.success),error=excluded.error",
+            "INSERT INTO sync(account,checked,success,error,provider,failures,retryAt,backupAt) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET checked=excluded.checked,success=COALESCE(excluded.success,sync.success),error=excluded.error,provider=excluded.provider,failures=excluded.failures,retryAt=excluded.retryAt,backupAt=excluded.backupAt",
           )
-          .bind(account, stamp, error ? null : stamp, error),
+          .bind(
+            account,
+            stamp,
+            error ? null : stamp,
+            error,
+            provider,
+            failures,
+            retryAt,
+            backupAt,
+          ),
       );
       await db.batch(writes);
+      if (env.POLL_METRICS === "true") {
+        const finished = Date.now();
+        console.log(
+          JSON.stringify({
+            event: "poll",
+            account,
+            provider,
+            failures,
+            error,
+            elapsedMs: finished - now,
+            newCount: posts.length,
+            lagMs: known.size
+              ? posts.map((p) => finished - Date.parse(p.createdAt))
+              : [],
+          }),
+        );
+      }
+      return { account, provider, error, newCount: posts.length };
     }),
   );
-  await clean(db);
 }
 export async function clean(db) {
   await db.batch([

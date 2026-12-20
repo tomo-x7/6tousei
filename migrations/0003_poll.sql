@@ -1,0 +1,9 @@
+ALTER TABLE sync ADD COLUMN provider TEXT;
+ALTER TABLE sync ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync ADD COLUMN retryAt INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync ADD COLUMN backupAt INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE changeset (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL);
+INSERT INTO changeset VALUES(1,0);
+CREATE TRIGGER post_arrived AFTER INSERT ON posts BEGIN UPDATE changeset SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER post_analyzed AFTER UPDATE OF analysis ON posts BEGIN UPDATE changeset SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER meal_report AFTER INSERT ON reports BEGIN UPDATE changeset SET revision=revision+1 WHERE id=1; END;

@@ -3,7 +3,7 @@ const authors = new Map([
   ['menya6tousei', '1179402664754368512'],
   ['oyobidashi6star', '1607251265964376065'],
 ])
-const validId = id => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id)
+const validId = (id) => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id)
 const limit = 10
 
 async function read(url, format, token) {
@@ -15,56 +15,182 @@ async function read(url, format, token) {
   })
   if (!response.ok) {
     await response.body?.cancel()
-    throw new Error('取得先 HTTP ' + response.status)
+    const after = response.headers.get('Retry-After')
+    const retryAt =
+      after &&
+      (/^\d+$/.test(after)
+        ? Date.now() + 1000 * Number(after)
+        : Date.parse(after))
+    throw Object.assign(new Error('取得先 HTTP ' + response.status), {
+      status: response.status,
+      retryAt: Number.isFinite(retryAt) ? retryAt : 0,
+    })
   }
   return response[format]()
 }
 
 export function normalize(account, { id, createdAt, text }) {
   const time = Date.parse(createdAt)
-  if (!validId(id) || typeof text !== 'string' || text.length > 30000 ||
-      typeof createdAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(createdAt) ||
-      !Number.isFinite(time) || time > Date.now() + 60000) {
+  if (
+    !validId(id) ||
+    typeof text !== 'string' ||
+    text.length > 30000 ||
+    typeof createdAt !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(
+      createdAt,
+    ) ||
+    !Number.isFinite(time) ||
+    time > Date.now() + 60000
+  ) {
     throw new Error('投稿の形式が不正です')
   }
   return { account, id, createdAt: new Date(time).toISOString(), text }
 }
 
-export async function fetchStatus(account, id) {
-  if (!authors.has(account) || !validId(id)) throw new Error('投稿指定が不正です')
-  const result = await read(`https://api.fxtwitter.com/${account}/status/${id}`, 'json')
+async function single(account, id, excludeReplies = false) {
+  if (!authors.has(account) || !validId(id))
+    throw new Error('投稿指定が不正です')
+  const result = await read(
+    `https://api.fxtwitter.com/${account}/status/${id}`,
+    'json',
+  )
   const tweet = result?.tweet
-  if (result?.code !== 200 || tweet?.id !== id || tweet.author?.id !== authors.get(account) ||
-      tweet.author.screen_name?.toLowerCase() !== account ||
-      !Number.isSafeInteger(tweet.created_timestamp)) {
+  if (
+    result?.code !== 200 ||
+    tweet?.id !== id ||
+    tweet.author?.id !== authors.get(account) ||
+    tweet.author.screen_name?.toLowerCase() !== account ||
+    !Number.isSafeInteger(tweet.created_timestamp)
+  ) {
     throw new Error('投稿者・投稿ID・投稿時刻を確認できません')
   }
-  return normalize(account, { id, createdAt: new Date(tweet.created_timestamp * 1000).toISOString(), text: tweet.text })
+  if (excludeReplies && isReplyOrRepost(tweet)) return null
+  return fromTweet(account, tweet)
+}
+
+export function fetchStatus(account, id) {
+  return single(account, id)
+}
+
+function isReplyOrRepost(tweet) {
+  return (
+    tweet.replying_to != null ||
+    tweet.replying_to_status != null ||
+    tweet.reposted_by != null ||
+    /^\s*(?:@|RT\s+@)/i.test(tweet.text)
+  )
+}
+function fromTweet(account, tweet) {
+  if (
+    tweet.author?.id !== authors.get(account) ||
+    tweet.author.screen_name?.toLowerCase() !== account ||
+    !Number.isSafeInteger(tweet.created_timestamp)
+  )
+    throw Error('投稿者または日時の不一致')
+  return normalize(account, {
+    id: tweet.id,
+    text: tweet.text,
+    createdAt: new Date(tweet.created_timestamp * 1000).toISOString(),
+  })
+}
+
+async function fxTimeline(account, knownIds) {
+  const result = await read(
+    'https://api.fxtwitter.com/2/profile/' +
+      account +
+      '/statuses?count=10&with_replies=1',
+    'json',
+  )
+  if (
+    result?.code !== 200 ||
+    !Array.isArray(result.results) ||
+    !result.results.length
+  )
+    throw Error('タイムラインが空または不正です')
+  const posts = [],
+    seen = new Set(knownIds)
+  let failed = 0
+  for (const row of result.results) {
+    if (row?.type !== 'status') {
+      failed++
+      continue
+    }
+    // A timeline may also contain the other participant's original post.
+    if (
+      isReplyOrRepost(row) ||
+      (row.author?.screen_name &&
+        row.author.screen_name.toLowerCase() !== account)
+    )
+      continue
+    try {
+      const p = fromTweet(account, row)
+      if (!seen.has(p.id)) posts.push(p)
+      seen.add(p.id)
+    } catch {
+      failed++
+    }
+  }
+  posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return finish(posts.slice(0, limit), failed)
+}
+
+async function teapawt(account, knownIds) {
+  const html = await read('https://teapawt.net/' + account, 'text')
+  const ids = new Set()
+  for (const [, handle, id] of html.matchAll(
+    /<a class="tweet-link" href="\/([a-z0-9_]+)\/status\/([1-9]\d{0,19})(?:#m)?"/gi,
+  )) {
+    if (handle.toLowerCase() === account) ids.add(id)
+  }
+  if (!ids.size) throw Error('プロフィールの投稿が見つかりません')
+  const newest = [...ids]
+    .sort((a, b) => b.length - a.length || b.localeCompare(a))
+    .slice(0, limit)
+  const posts = []
+  let failed = 0
+  for (const id of newest.filter((id) => !knownIds.has(id)).slice(0, 3)) {
+    try {
+      const post = await single(account, id, true)
+      if (post) posts.push(post)
+    } catch (err) {
+      if (err.status === 429 || err.retryAt) throw err
+      failed++
+    }
+  }
+  return finish(posts, failed)
 }
 
 async function mirror(account, knownIds) {
   const html = await read('https://twstalker.com/' + account, 'text')
   const ids = new Set()
-  for (const [, handle, id] of html.matchAll(/href=["']\/([a-z0-9_]+)\/status\/([1-9]\d{0,19})["']/gi)) {
+  for (const [, handle, id] of html.matchAll(
+    /href=["']\/([a-z0-9_]+)\/status\/([1-9]\d{0,19})["']/gi,
+  )) {
     if (handle.toLowerCase() === account) ids.add(id)
   }
   if (!ids.size) throw new Error('ミラーから投稿IDを検出できません')
-  const pending = [...ids].filter(id => !knownIds.has(id)).slice(0, limit)
+  const pending = [...ids].filter((id) => !knownIds.has(id)).slice(0, limit)
   const posts = []
   // Two accounts can run in parallel. Avoid exhausting six outbound connections.
   for (let i = 0; i < pending.length; i += 2) {
-    const batch = await Promise.allSettled(pending.slice(i, i + 2).map(id => fetchStatus(account, id)))
-    for (const result of batch) if (result.status === 'fulfilled') posts.push(result.value)
+    const batch = await Promise.allSettled(
+      pending.slice(i, i + 2).map((id) => fetchStatus(account, id)),
+    )
+    for (const result of batch)
+      if (result.status === 'fulfilled') posts.push(result.value)
   }
   return finish(posts, pending.length - posts.length)
 }
 
 async function jsonFeed(account, env, knownIds) {
-  if (!env.FEED_URL?.includes('{account}')) throw new Error('FEED_URL を確認してください')
+  if (!env.FEED_URL?.includes('{account}'))
+    throw new Error('FEED_URL を確認してください')
   const url = new URL(env.FEED_URL.replaceAll('{account}', account))
-  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('HTTPS が必要です')
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Error('HTTPS が必要です')
   const rows = await read(url.href, 'json', env.FEED_TOKEN)
-  if (!Array.isArray(rows) || rows.length > 80) throw new Error('フィードの形式が不正です')
+  if (!Array.isArray(rows) || rows.length > 80)
+    throw new Error('フィードの形式が不正です')
   const posts = []
   const seen = new Set(knownIds)
   let failed = 0
@@ -86,12 +212,15 @@ async function jsonFeed(account, env, knownIds) {
 }
 
 function finish(posts, failedCount) {
-  if (failedCount && !posts.length) throw new Error('投稿の取得に失敗しました (' + failedCount + '件)')
+  if (failedCount && !posts.length)
+    throw new Error('投稿の取得に失敗しました (' + failedCount + '件)')
   return Object.defineProperty(posts, 'failedCount', { value: failedCount })
 }
 
 export async function fetchPosts(account, env, knownIds = new Set()) {
   if (!authors.has(account)) throw new Error('対象外のアカウントです')
+  if (env.SOURCE_MODE === 'fx') return fxTimeline(account, knownIds)
+  if (env.SOURCE_MODE === 'teapawt') return teapawt(account, knownIds)
   if (env.SOURCE_MODE === 'json') return jsonFeed(account, env, knownIds)
   if (env.SOURCE_MODE === 'mirror') return mirror(account, knownIds)
   throw new Error('SOURCE_MODE を確認してください')

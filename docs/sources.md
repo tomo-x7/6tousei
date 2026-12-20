@@ -1,6 +1,17 @@
 # 投稿の取り込み
 
-`wrangler.jsonc` の `vars.SOURCE_MODE` を選ぶ。初期値 `disabled` では自動取得できない。投稿URLの手動追加には常に FxTwitter を使う。いずれも外部サービスの利用条件、取得・保存の許諾、運用頻度を確認して利用する。画像の内容は判定しない。
+`wrangler.jsonc` の `vars.SOURCE_MODE` を選ぶ。新規設定の初期値は `fx`。自動取得を停止する場合は `disabled` にする。投稿URLの手動追加には常に FxTwitter を使う。いずれも外部サービスの利用条件、取得・保存の許諾、運用頻度を確認して利用する。画像の内容は判定しない。
+
+## FxTwitter v2（推奨）
+
+- `SOURCE_MODE=fx` で両アカウントの [タイムライン](https://api.fxtwitter.com/2/profile/menya6tousei/statuses?count=10&with_replies=1) を取得する。API キーは不要。with_replies=1 は取得を安定させるために指定する。返信、リポスト、返信先の他人の投稿を除外し、数値の著者 ID とハンドルを確認する。投稿 ID は文字列のまま重複排除。user timeline には count より多くの項目が含まれる場合もあるため新着順に最大10件を保存する。
+- 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.local.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":"teapawt"` を指定し、triggers.crons を `["* * * * *"]` に更新する。0003_poll.sql まで適用してからデプロイする。
+- Workers では1分ごとの Cron 開始時と開始約30秒後に取得する。最初の処理が30秒以上かかれば2回目を省略。通常時は合計4リクエスト/分。Free の CPU 上限に達する場合は FX_INTERVAL_SECONDS を文字列の 60 にすると毎分1回になる。mirror と json は5分ごと。AI は有効時に毎分最大1件、日次上限は変わらない。
+- アカウント別に失敗回数と次回試行時刻を D1 に保存する。失敗後は1、2、4、8、15分の順に待ち、成功で解除。Retry-After が長ければそちらを優先。429 や Retry-After 指定時は予備経路でも同じサービスに問い合わせない。
+- `FX_FALLBACK=teapawt` は主経路の失敗時に [公開プロフィール](https://teapawt.net/menya6tousei) から直近10件の投稿 ID を探し、新しい候補を最大3件 FxTwitter の個別 API で照合する。予備経路の問い合わせは各アカウントにつき最短5分間隔。FxTwitter 全体が停止した場合は取得できない。無効にするには値を空にする。[自動アクセスに関する記載](https://teapawt.net/robots.txt) を確認し、検索ページは使用しない。
+- 画面を表示中のみ30秒ごとに更新を確認。通常は同期状況と変更番号だけを読み、投稿・解析・着丼記録の追加や5分区切りで再計算する。平常時は上流反映後に取得待ち0〜30秒、通信・保存、画面の確認待ち0〜30秒が目安。上流の更新遅延や Cron の遅れ、障害時の待機は別に加わる。
+- 2026-12-20 JST に両アカウントの取得を開発環境で検証。両方とも404を返すことがあり、店舗側で500も観測した。後の試行で両方200になり、実装を通して各10件を抽出。teapawt 経由でも両方3件ずつ確認できた。応答時間と新規投稿の検知遅延は異なる。本番の長期稼働率、遅延分布、キャッシュ期間は未計測。
+- 任意で vars に `"POLL_METRICS":"true"` を設定する。poll ログには取得・保存の所要時間 elapsedMs、経路、失敗回数、投稿時刻から保存完了までの差 lagMs（ミリ秒）を記録し、本文は含めない。既知 ID がない初回は lagMs を空にする。遅延を評価する際はバックフィルや過去の固定投稿を区別し、経路ごとに件数・中央値・P95・P99を集計する。
 
 ## JSON を取り込む場合
 
@@ -24,7 +35,7 @@
 
 ## 差し替えとテスト
 
-`src/sources.js` の `fetchPosts(account, env, knownIds)` に取得方式を追加する。両方式とも、新規投稿は1回1アカウント最大10件。直近80件のIDを既知とし、個別取得の失敗は次回以降も候補に残る。部分成功なら返却配列の `failedCount` を設定し、全件失敗は例外を投げる。新着なしのときは空配列を返す。ミラー方式は2アカウント合計で最大22 HTTPリクエスト、個別投稿の同時取得は最大4本。外部サービスで制限される場合はCron頻度を下げるか停止する。
+`src/sources.js` の `fetchPosts(account, env, knownIds)` に取得方式を追加する。新規投稿は1回1アカウント最大10件。直近100件（fx は30件）のIDを既知とし、個別取得の失敗は次回以降も候補に残る。部分成功なら返却配列の `failedCount` を設定し、全件失敗は例外を投げる。新着なしのときは空配列を返す。ミラー方式は2アカウント合計で最大22 HTTPリクエスト、個別投稿の同時取得は最大4本。外部サービスで制限される場合はCron頻度を下げるか停止する。
 
 `node --test test/sources.test.js` で外部通信なしに検証できる。許可を得た環境での疎通確認は次で行える。D1には書き込まない。
 
@@ -32,7 +43,7 @@
 node --input-type=module <<'JS'
 import {fetchPosts} from './src/sources.js'
 for (const account of ['menya6tousei', 'oyobidashi6star']) {
-  const posts = await fetchPosts(account, {SOURCE_MODE: 'mirror'})
+  const posts = await fetchPosts(account, {SOURCE_MODE: 'fx'})
   console.log(account, posts.length, posts.failedCount, posts[0]?.createdAt)
 }
 JS

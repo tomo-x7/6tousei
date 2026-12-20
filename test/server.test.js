@@ -49,9 +49,11 @@ test("Only official X URLs and recent service-day reports", () => {
   ])
     assert.ok(!validReport({ ...p, ...delta }, now));
 });
-test("D1 sync is idempotent, keeping history and last success on failure", async () => {
+function memoryDB() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync("migrations/0001_init.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0002_analysis.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0003_poll.sql", "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -66,6 +68,10 @@ test("D1 sync is idempotent, keeping history and last success on failure", async
     },
     batch: (ops) => ops.map((op) => op.run()),
   };
+  return { sqlite, db };
+}
+test("D1 sync is idempotent, keeping history and last success on failure", async () => {
+  const { sqlite, db } = memoryDB();
   for (let i = 0; i < 2; i++)
     await sync(db, {}, async (account) => [
       { id: account, account, text: "例", createdAt: new Date().toISOString() },
@@ -123,4 +129,98 @@ test("Access validates signature, audience, issuer and expiration with local tes
     await check({}, (await generateKeyPair("RS256")).privateKey),
     null,
   );
+});
+
+test("取得の再試行はアカウント別。予備経路の利用後も主経路を再試行し、回復時に解除", async () => {
+  const { sqlite, db } = memoryDB();
+  const start = Date.now();
+  const env = { SOURCE_MODE: "fx", FX_FALLBACK: "teapawt" };
+  const calls = [];
+  let fail = true;
+  const poll = (ms) =>
+    sync(
+      db,
+      env,
+      async (account, e) => {
+        calls.push(account + " " + e.SOURCE_MODE);
+        if (account === accounts[0] && e.SOURCE_MODE === "fx" && fail)
+          throw Error();
+        return [];
+      },
+      start + ms,
+    );
+  const state = () =>
+    sqlite.prepare("select * from sync where account=?").get(accounts[0]);
+  await poll(0);
+  assert.equal(state().provider, "teapawt");
+  assert.equal(state().retryAt, start + 60000);
+  assert.ok(state().success);
+  await poll(30000);
+  assert.equal(calls.filter((c) => c.startsWith(accounts[1])).length, 2);
+  assert.equal(calls.filter((c) => c === accounts[0] + " fx").length, 1);
+  await poll(60000);
+  assert.equal(state().retryAt, start + 180000);
+  assert.equal(calls.filter((c) => c.endsWith("teapawt")).length, 1);
+  fail = false;
+  await poll(180000);
+  assert.equal(state().failures, 0);
+  assert.equal(state().provider, "fx");
+  assert.equal(state().error, null);
+});
+test("429のRetry-After中は個別投稿のAPIにもアクセスしない", async () => {
+  const { sqlite, db } = memoryDB();
+  const now = Date.now();
+  let n = 0;
+  for (const ms of [0, 60000])
+    await sync(
+      db,
+      { SOURCE_MODE: "fx", FX_FALLBACK: "teapawt" },
+      async () => {
+        n++;
+        throw Object.assign(Error(), { status: 429, retryAt: now + 600000 });
+      },
+      now + ms,
+    );
+  assert.equal(n, 2);
+  assert.equal(
+    sqlite.prepare("select min(retryAt) as next from sync").get().next,
+    now + 600000,
+  );
+});
+test("投稿・解析・着丼の変更だけがデータ更新を通知する", () => {
+  const { sqlite } = memoryDB();
+  const rev = () =>
+    sqlite.prepare("select revision from changeset").get().revision;
+  assert.equal(rev(), 0);
+  sqlite.exec("INSERT INTO sync(account) VALUES('shop')");
+  assert.equal(rev(), 0);
+  sqlite.exec(
+    "INSERT INTO posts(id,account,createdAt,text) VALUES('1','shop','now','text');UPDATE posts SET analysis='{}';INSERT INTO reports VALUES('date','me','A',1110)",
+  );
+  assert.equal(rev(), 3);
+});
+
+test("fxのCronは30秒後に再取得し、1分設定では1回だけ", async (t) => {
+  const { db } = memoryDB();
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return Response.json({
+      code: 200,
+      results: [{ type: "status", replying_to: { id: "1" } }],
+    });
+  });
+  const timers = [];
+  t.mock.method(globalThis, "setTimeout", (fn, ms) => {
+    timers.push(ms);
+    fn();
+  });
+  const env = { SOURCE_MODE: "fx", DB: db, FX_INTERVAL_SECONDS: "30" };
+  const event = { scheduledTime: Date.parse("2026-12-20T15:01:00Z") };
+  await worker.scheduled(event, env);
+  assert.equal(calls.length, 4);
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0] > 28000 && timers[0] <= 30000);
+  await worker.scheduled(event, { ...env, FX_INTERVAL_SECONDS: "60" });
+  assert.equal(calls.length, 6);
 });

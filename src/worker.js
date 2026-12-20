@@ -17,27 +17,42 @@ const json = (value, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 let cached;
-async function dashboard(db, useAI) {
+async function dashboard(db, useAI, since) {
   const now = Date.now();
-  if (cached && now - cached.at < 60000) return cached.value;
   const [
-    { results: shop },
-    { results: calls },
+    {
+      results: [{ revision }],
+    },
     { results: health },
-    { results: reports },
   ] = await db.batch([
-    ...accounts.map((a, i) =>
-      db
-        .prepare(
-          "SELECT * FROM posts WHERE account=? ORDER BY createdAt DESC LIMIT ?",
-        )
-        .bind(a, i ? 90 : 260),
-    ),
+    db.prepare("SELECT revision FROM changeset WHERE id=1"),
     db.prepare("SELECT * FROM sync"),
-    db.prepare(
-      "SELECT date,block,minute FROM reports ORDER BY date DESC,minute DESC LIMIT 80",
-    ),
   ]);
+  // Refresh time-dependent estimates every five minutes, immediately on data changes.
+  const version =
+    revision + "-" + Math.floor(now / 300000) + "-" + Number(useAI);
+  if (since === version) return { version, health };
+  if (cached?.version === version && now - cached.at < 60000)
+    return {
+      ...cached.value,
+      sources: cached.value.sources.map((s) => ({
+        ...s,
+        ...health.find((h) => h.account === s.account),
+      })),
+    };
+  const [{ results: shop }, { results: calls }, { results: reports }] =
+    await db.batch([
+      ...accounts.map((a, i) =>
+        db
+          .prepare(
+            "SELECT * FROM posts WHERE account=? ORDER BY createdAt DESC LIMIT ?",
+          )
+          .bind(a, i ? 90 : 260),
+      ),
+      db.prepare(
+        "SELECT date,block,minute FROM reports ORDER BY date DESC,minute DESC LIMIT 80",
+      ),
+    ]);
   const storePosts = shop.map(decoded);
   const sources = accounts.map((account, i) => ({
     account,
@@ -45,11 +60,12 @@ async function dashboard(db, useAI) {
     latest: (i ? calls : storePosts)[0] || null,
   }));
   const value = {
+    version,
     days: forecast([...storePosts, ...calls], new Date(now), { useAI }),
     sources,
     reports,
   };
-  cached = { at: now, value };
+  cached = { at: now, value, version };
   return value;
 }
 async function handle(req, env) {
@@ -59,7 +75,13 @@ async function handle(req, env) {
   const url = new URL(req.url),
     db = env.DB;
   if (req.method === "GET" && url.pathname === "/api/dashboard")
-    return json(await dashboard(db, env.AI_ENABLED === "true"));
+    return json(
+      await dashboard(
+        db,
+        env.AI_ENABLED === "true",
+        url.searchParams.get("since"),
+      ),
+    );
   if (req.method === "POST") {
     if (
       req.headers.get("Origin") !== url.origin ||
@@ -123,11 +145,26 @@ export default {
       return json({ error: "読み込みに失敗しました" }, 500);
     }
   },
-  async scheduled(_, env) {
-    if (env.SOURCE_MODE === "disabled") {
-      if (new Date().getUTCMinutes() < 5) await clean(env.DB);
-    } else await sync(env.DB, env, fetchPosts);
-    if (env.AI_ENABLED === "true") await analyzeNext(env.DB, env.AI);
-    cached = null;
+  async scheduled(event, env) {
+    const start = Date.now();
+    const minute = new Date(event.scheduledTime ?? start).getUTCMinutes();
+    const fast = env.SOURCE_MODE === "fx";
+    if (fast || (env.SOURCE_MODE !== "disabled" && minute % 5 === 0))
+      await sync(env.DB, env, fetchPosts);
+    if (minute === 0) await clean(env.DB);
+    const jobs = [];
+    if (env.AI_ENABLED === "true") jobs.push(analyzeNext(env.DB, env.AI));
+    if (
+      fast &&
+      env.FX_INTERVAL_SECONDS === "30" &&
+      Date.now() - start < 30000
+    ) {
+      jobs.push(
+        new Promise((resolve) =>
+          setTimeout(resolve, 30000 - (Date.now() - start)),
+        ).then(() => sync(env.DB, env, fetchPosts)),
+      );
+    }
+    await Promise.all(jobs);
   },
 };

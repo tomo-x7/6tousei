@@ -128,6 +128,12 @@ function render() {
     )
     .join("");
   if (days.some((d) => d.date === selected)) $("date").value = selected;
+  renderSources(sources);
+  renderReports(reports);
+  $("board").hidden = false;
+  calculate();
+}
+function renderSources(sources) {
   $("sources").innerHTML = sources
     .map((s) => {
       const p = s.latest;
@@ -145,10 +151,18 @@ function render() {
           : "") +
         '<p class="muted">自動取得の最終成功　' +
         stamp(s.success) +
+        (s.provider === "teapawt"
+          ? "　予備経路（teapawt）"
+          : s.provider === "fx"
+            ? "　FxTwitter v2"
+            : "") +
+        (s.retryAt > Date.now() ? "　再試行 " + stamp(s.retryAt) : "") +
         "</p></article>"
       );
     })
     .join("");
+}
+function renderReports(reports) {
   $("reports").innerHTML = reports.length
     ? reports
         .slice(0, 6)
@@ -163,8 +177,6 @@ function render() {
         )
         .join("")
     : "まだ記録はありません";
-  $("board").hidden = false;
-  calculate();
 }
 function calculate() {
   const d = data.days.find((d) => d.date === $("date").value);
@@ -228,24 +240,71 @@ async function api(path, payload) {
     );
   return body;
 }
-async function load() {
+let sequence = 0;
+async function load(background = false) {
+  if (background === true && $("refresh").disabled) return;
+  const current = ++sequence;
   $("refresh").disabled = true;
   try {
-    data = await api("dashboard");
-    render();
+    const next = await api(
+      "dashboard" +
+        (background === true && data?.version
+          ? "?since=" + encodeURIComponent(data.version)
+          : ""),
+    );
+    if (current !== sequence) return;
+    if (next.health) {
+      data.sources = data.sources.map((s) => ({
+        ...s,
+        ...next.health.find((h) => s.account === h.account),
+      }));
+      renderSources(data.sources);
+      const expanded = $("result").querySelector("details[open]");
+      calculate();
+      if (expanded)
+        $("result").querySelector("details")?.setAttribute("open", "");
+    } else {
+      const openDates = Array.from(
+        $("week").querySelectorAll("details"),
+        (el, i) => (el.open ? data?.days[i].date : null),
+      );
+      const expanded = $("result").querySelector("details[open]");
+      data = next;
+      render();
+      $("week")
+        .querySelectorAll("details")
+        .forEach((el, i) => {
+          el.open = openDates.includes(data.days[i].date);
+        });
+      if (expanded)
+        $("result").querySelector("details")?.setAttribute("open", "");
+    }
     const warnings = data.sources.filter(
       (s) =>
-        s.error || !s.success || Date.now() - Date.parse(s.success) > 900000,
+        s.error ||
+        s.failures ||
+        !s.success ||
+        Date.now() - Date.parse(s.success) >
+          (s.provider === "fx" ? 180000 : 900000),
     );
     $("notice").textContent = warnings.length
-      ? "自動取得が未設定または遅延中です。公式投稿もご確認ください。 " +
-        warnings.map((s) => "@" + s.account + " " + (s.error || "")).join(" ")
+      ? "情報の反映が遅れている可能性があります。公式投稿もご確認ください。 " +
+        warnings
+          .map(
+            (s) =>
+              "@" +
+              s.account +
+              " " +
+              (s.error || (s.failures ? "予備経路を利用中" : "")),
+          )
+          .join(" ")
       : "";
   } catch (e) {
+    if (current !== sequence) return;
     $("notice").textContent =
       e.message + "　表示中の情報は古い可能性があります。";
   } finally {
-    $("refresh").disabled = false;
+    if (current === sequence) $("refresh").disabled = false;
   }
 }
 $("refresh").onclick = load;
@@ -301,8 +360,8 @@ for (const id of ["report", "status"]) {
 }
 load();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) load();
+  if (!document.hidden) load(true);
 });
 setInterval(() => {
-  if (!document.hidden) load();
-}, 300000);
+  if (!document.hidden) load(true);
+}, 30000);

@@ -5,7 +5,7 @@
 12/19 記帳23:36、営業24:15〜28:00、[A](https://x.com/oyobidashi6star/status/2134304611356045450) 00:07〜[M](https://x.com/oyobidashi6star/status/2134367177205842300) 04:16、記帳解除、別に12/20朝営業。JSTで深夜を前日24時以降とし、明記日付を尊重。記帳終了と解除、予定と変更、複数回を区別。無投稿を休業扱いしない。過去の観測日数と根拠を示し、告知を優先。呼出間隔は約5〜46分。直近の呼出を起点に着丼・食事・駅までの移動・安全余裕を加算。ブロックは英字、未確定枠の存在や乗車は保証できない。
 
 ## 構成と境界
-- Cloudflare Workers Cron 5分毎 → 取得アダプタ → D1 (投稿ID重複排除、取得状態)。VM不要。差し替え用JSONフィードにも対応。原文・実測値はGitに置かない。
+- Cloudflare Workers Cron 毎分（fx は30秒後にも取得） → 取得アダプタ → D1 (投稿ID重複排除、取得状態)。VM不要。差し替え用JSONフィードにも対応。原文・実測値はGitに置かない。
 - Workers の純粋なJS関数で抽出と統計予測。係数と理由を分離。Workers AI は任意で投稿の手掛かりだけを抽出。7営業日分と根拠を返す。端末内の終電設定から再計算。
 - Cloudflare Accessで全経路を限定。WorkerでもJWT検証、静的ファイルを含め既定拒否。検証用ローカル設定を分離。任意で身内の着丼実績を共有。
-- [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) 10万リクエスト/日、CPU 10ms/回。[D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) 読取500万行・書込10万行/日。Cron 288回/日、40投稿/回で最大11520投稿処理/日。履歴取得を制限しキャッシュする。実負荷は運用時に計測。
+- [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) 10万リクエスト/日、CPU 10ms/回。[D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) 読取500万行・書込10万行/日。Cron 1,440回/日。fx の通常時は2アカウントで合計5,760回/日取得し、同期行を更新。既知ID確認は約17万行/日。履歴取得を制限しキャッシュする。実負荷は運用時に計測。
