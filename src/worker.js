@@ -112,7 +112,7 @@ async function handle(req, env) {
       } catch {
         return json({ error: "投稿を確認できませんでした" }, 502);
       }
-      await insert(db, p).run();
+      await insert(db, p, "manual", Date.now()).run();
     } else
       return json(
         {
@@ -124,7 +124,7 @@ async function handle(req, env) {
     cached = null;
     return json({ ok: true });
   }
-  return json({error:"対象がありません"},404);
+  return json({ error: "対象がありません" }, 404);
 }
 export default {
   async fetch(req, env) {
@@ -137,10 +137,11 @@ export default {
   },
   async scheduled(event, env) {
     const start = Date.now();
-    const minute = new Date(event.scheduledTime ?? start).getUTCMinutes();
+    const scheduledAt = event.scheduledTime ?? start;
+    const minute = new Date(scheduledAt).getUTCMinutes();
     const fast = env.SOURCE_MODE === "fx";
     if (fast || (env.SOURCE_MODE !== "disabled" && minute % 5 === 0))
-      await sync(env.DB, env, fetchPosts);
+      await sync(env.DB, env, fetchPosts, start, scheduledAt);
     if (minute === 0) await clean(env.DB);
     const jobs = [];
     if (env.AI_ENABLED === "true") jobs.push(analyzeNext(env.DB, env.AI));
@@ -152,7 +153,9 @@ export default {
       jobs.push(
         new Promise((resolve) =>
           setTimeout(resolve, 30000 - (Date.now() - start)),
-        ).then(() => sync(env.DB, env, fetchPosts)),
+        ).then(() =>
+          sync(env.DB, env, fetchPosts, Date.now(), scheduledAt + 30000),
+        ),
       );
     }
     await Promise.all(jobs);

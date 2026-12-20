@@ -54,6 +54,7 @@ function memoryDB() {
   sqlite.exec(readFileSync("migrations/0001_init.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0002_analysis.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0003_poll.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0004_observations.sql", "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -223,4 +224,57 @@ test("fxのCronは30秒後に再取得し、1分設定では1回だけ", async (
   assert.ok(timers[0] > 28000 && timers[0] <= 30000);
   await worker.scheduled(event, { ...env, FX_INTERVAL_SECONDS: "60" });
   assert.equal(calls.length, 6);
+});
+
+test("主経路の障害と予備取得の成功を分け、重複取得で初回検知を上書きしない", async () => {
+  const { sqlite, db } = memoryDB();
+  const now = Date.now();
+  const p = {
+    id: "1",
+    account: accounts[0],
+    text: "準備中",
+    createdAt: new Date(now - 30000).toISOString(),
+  };
+  const env = { SOURCE_MODE: "fx", FX_FALLBACK: "teapawt" };
+  await sync(
+    db,
+    env,
+    async (a, e) => {
+      if (a !== p.account) return [];
+      if (e.SOURCE_MODE === "fx")
+        throw Object.assign(Error("private token"), { status: 500 });
+      return [p];
+    },
+    now,
+    now - 20,
+  );
+  const events = sqlite
+    .prepare("SELECT * FROM poll_log WHERE account=? ORDER BY id")
+    .all(p.account);
+  assert.deepEqual(
+    events.map((r) => [r.provider, r.error, r.status, r.newCount]),
+    [
+      ["fx", "http", 500, 0],
+      ["teapawt", null, 200, 1],
+    ],
+  );
+  assert.equal(events[0].scheduledAt, now - 20);
+  assert.equal(events[0].retryAt, now + 60000);
+  assert.ok(!JSON.stringify(events).includes("private token"));
+  await sync(
+    db,
+    env,
+    async (a) => (a === p.account ? [p, { ...p, id: "2" }] : []),
+    now + 60001,
+  );
+  sqlite.exec("UPDATE posts SET analysis='{}' WHERE id='1'");
+  const row = sqlite.prepare("SELECT * FROM posts WHERE id='1'").get();
+  assert.equal(row.firstSeenAt, events[1].finishedAt);
+  assert.equal(row.provider, "teapawt");
+  assert.equal(row.initial, 1);
+  assert.ok(row.analyzedAt >= now);
+  assert.equal(
+    sqlite.prepare("SELECT initial FROM posts WHERE id='2'").get().initial,
+    0,
+  );
 });

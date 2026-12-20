@@ -60,7 +60,12 @@ test("IDの精度喪失、衝突、対象外、未来日時を拒否。解析結
 });
 test("DBは直近90日を重複排除、古い投稿はローカル評価用のみ", async () => {
   const sqlite = new DatabaseSync(":memory:");
-  for (const f of ["0001_init", "0002_analysis"])
+  for (const f of [
+    "0001_init",
+    "0002_analysis",
+    "0003_poll",
+    "0004_observations",
+  ])
     sqlite.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
   const db = {
     prepare(sql) {
@@ -84,6 +89,14 @@ test("DBは直近90日を重複排除、古い投稿はローカル評価用の�
     inserted: 1,
     already: 0,
   });
-  assert.deepEqual(await loadRows(db), [p]);
+  assert.deepEqual(await loadRows(db), [
+    {
+      ...p,
+      provider: "archive",
+      firstSeenAt: null,
+      initial: null,
+      analyzedAt: null,
+    },
+  ]);
   assert.equal((await importRecent(db, rows, new Set([p.id]), t)).inserted, 0);
 });

@@ -45,6 +45,9 @@ export async function mergeHistory(existing, inputs, fetchOne = fetchStatus) {
     if (!accounts.includes(row?.account)) throw Error("対象外のアカウント");
     const p = normalize(row.account, row);
     if (trusted && row.hints) p.hints = row.hints;
+    if (trusted)
+      for (const k of ["firstSeenAt", "provider", "initial", "analyzedAt"])
+        if (row[k] != null) p[k] = row[k];
     const old = map.get(p.id);
     if (
       old &&
@@ -53,7 +56,8 @@ export async function mergeHistory(existing, inputs, fetchOne = fetchStatus) {
         Math.abs(Date.parse(old.createdAt) - Date.parse(p.createdAt)) >= 1000)
     )
       throw Error("同じIDで内容が矛盾しています " + p.id);
-    if (!old || p.hints) map.set(p.id, p);
+    if (!old || p.hints || p.firstSeenAt != null)
+      map.set(p.id, { ...old, ...p });
   }
   for (const p of existing) add(p, true);
   for (const [i, row] of inputs.entries()) {

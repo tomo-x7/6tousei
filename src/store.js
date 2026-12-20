@@ -1,12 +1,33 @@
 export const accounts = ["menya6tousei", "oyobidashi6star"];
-export function insert(db, p) {
+export function insert(
+  db,
+  p,
+  provider = "archive",
+  firstSeenAt = null,
+  initial = null,
+) {
   return db
     .prepare(
-      "INSERT OR IGNORE INTO posts(id,account,createdAt,text) VALUES(?,?,?,?)",
+      "INSERT OR IGNORE INTO posts(id,account,createdAt,text,provider,firstSeenAt,initial) VALUES(?,?,?,?,?,?,?)",
     )
-    .bind(p.id, p.account, p.createdAt, p.text);
+    .bind(p.id, p.account, p.createdAt, p.text, provider, firstSeenAt, initial);
 }
-export async function sync(db, env, fetchPosts, now = Date.now()) {
+// Record one logical attempt per provider, never the URL, credentials or response body.
+function failureKind(cause) {
+  if (Number.isInteger(cause.status)) return "http";
+  if (cause.name === "TimeoutError" || cause.name === "AbortError")
+    return "timeout";
+  if (cause instanceof TypeError) return "network";
+  if (cause instanceof SyntaxError) return "invalid_json";
+  return "source";
+}
+export async function sync(
+  db,
+  env,
+  fetchPosts,
+  now = Date.now(),
+  scheduledAt = null,
+) {
   return Promise.all(
     accounts.map(async (account) => {
       const fx = env.SOURCE_MODE === "fx";
@@ -27,6 +48,30 @@ export async function sync(db, env, fetchPosts, now = Date.now()) {
         .bind(account, fx ? 30 : 100)
         .all();
       const known = new Set(results.map((p) => p.id));
+      const attempts = [];
+      async function attempt(settings) {
+        const log = {
+          provider: settings.SOURCE_MODE ?? "unknown",
+          startedAt: Date.now(),
+          status: null,
+          error: null,
+          count: 0,
+        };
+        attempts.push(log);
+        try {
+          const rows = await fetchPosts(account, settings, known);
+          log.status = 200;
+          log.count = rows.length;
+          if (rows.failedCount) log.error = "partial";
+          return rows;
+        } catch (cause) {
+          log.error = failureKind(cause);
+          if (Number.isInteger(cause.status)) log.status = cause.status;
+          throw cause;
+        } finally {
+          log.finishedAt = Date.now();
+        }
+      }
       let posts = [],
         error = null,
         provider = env.SOURCE_MODE ?? null,
@@ -34,7 +79,7 @@ export async function sync(db, env, fetchPosts, now = Date.now()) {
         retryAt = 0,
         backupAt = prev?.backupAt ?? 0;
       try {
-        posts = await fetchPosts(account, env, known);
+        posts = await attempt(env);
         if (posts.failedCount) error = "一部取得失敗";
       } catch (cause) {
         if (env.LOCAL === "true") console.warn(cause.message);
@@ -56,11 +101,7 @@ export async function sync(db, env, fetchPosts, now = Date.now()) {
           ) {
             backupAt = now + 300000;
             try {
-              posts = await fetchPosts(
-                account,
-                { ...env, SOURCE_MODE: "teapawt" },
-                known,
-              );
+              posts = await attempt({ ...env, SOURCE_MODE: "teapawt" });
               provider = "teapawt";
               error = posts.failedCount ? "予備取得が一部失敗" : null;
             } catch (backup) {
@@ -75,7 +116,34 @@ export async function sync(db, env, fetchPosts, now = Date.now()) {
       const stamp = new Date(Math.max(now, Date.now())).toISOString();
       const writes = posts
         .filter((p) => p.account === account)
-        .map((p) => insert(db, p));
+        .map((p) =>
+          insert(
+            db,
+            p,
+            provider,
+            attempts.at(-1).finishedAt,
+            known.size ? 0 : 1,
+          ),
+        );
+      for (const log of attempts) {
+        writes.push(
+          db
+            .prepare(
+              "INSERT INTO poll_log(startedAt,finishedAt,account,provider,status,error,newCount,retryAt,scheduledAt) VALUES(?,?,?,?,?,?,?,?,?)",
+            )
+            .bind(
+              log.startedAt,
+              log.finishedAt,
+              account,
+              log.provider,
+              log.status,
+              log.error,
+              log.count,
+              retryAt,
+              scheduledAt,
+            ),
+        );
+      }
       writes.push(
         db
           .prepare(
@@ -119,6 +187,9 @@ export async function clean(db) {
     db
       .prepare("DELETE FROM posts WHERE createdAt < ?")
       .bind(new Date(Date.now() - 90 * 86400000).toISOString()),
+    db
+      .prepare("DELETE FROM poll_log WHERE startedAt < ?")
+      .bind(Date.now() - 30 * 86400000),
     db.prepare("DELETE FROM reports WHERE date < date('now','-30 days')"),
   ]);
 }
