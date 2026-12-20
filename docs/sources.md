@@ -4,7 +4,7 @@
 
 ## JSON を取り込む場合
 
-`SOURCE_MODE` を `json`、`FEED_URL` を `https://example.org/feeds/{account}.json` のように設定する。プレースホルダーは `menya6tousei` と `oyobidashi6star` に置換される。認証が必要な場合のみ `npx wrangler secret put FEED_TOKEN` でトークンを登録する。JSON取得先だけに Bearer 認証で送信し、リダイレクトは拒否する。自前の収集処理をVMで動かす場合、VMからオブジェクトストレージに書き出せば、VMの受信ポートは不要。
+`SOURCE_MODE` を `json`、`FEED_URL` を `https://example.org/feeds/{account}.json` のように設定する。プレースホルダーは `menya6tousei` と `oyobidashi6star` に置換される。認証が必要な場合のみ `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` でトークンを登録する。JSON取得先だけに Bearer 認証で送信し、リダイレクトは拒否する。自前の収集処理をVMで動かす場合、VMからオブジェクトストレージに書き出せば、VMの受信ポートは不要。
 
 各URLはそのアカウントの最新80件以内を JSON 配列として返す。以下は形式確認用の架空の例。IDは丸め誤差を避けるため数字の文字列、時刻はタイムゾーン付きのISO形式とする。
 
@@ -37,3 +37,12 @@ for (const account of ['menya6tousei', 'oyobidashi6star']) {
 }
 JS
 ```
+
+## 手元・VMからの代替同期
+
+ローカル workerd からの通信が切断され、同環境の Node から取得できたため追加した。Worker から正常に取得できるなら不要。Node 24 の単発コマンドで同じ取得・検証・重複排除処理を使う。VM で外部からの着信を受ける必要はない。
+
+- ローカルは `SOURCE_MODE=mirror npm run collect` など。初回に `npm run dev` でローカル D1 のマイグレーションを済ませる。Node がプロキシを必要とする場合は `NODE_USE_ENV_PROXY=1` を指定する。
+- 本番は Worker の SOURCE_MODE を disabled にし、VM の秘密変数として CLOUDFLARE_ACCOUNT_ID、D1_ID、CLOUDFLARE_API_TOKEN と取得用の SOURCE_MODE、必要に応じ FEED_URL と FEED_TOKEN を設定。Cloudflare のトークンは対象アカウントの D1 編集権限に限定し、VM を信頼できる場合にだけ使う。ログや Git に残さない。
+- リポジトリ直下で `npm run collect -- --remote` を実行すると D1 の HTTPS API に書き込む。5分ごとに systemd timer などで単発実行すればよい。重複実行を避け、終了コードが非ゼロならログとアプリの最終同期を確認する。途中で失敗した場合も同じコマンドで再試行可能。
+- リモート接続なしでの確認はローカル D1 で行った。2026-12-20 にミラー方式で10件ずつ2回、計40件を取り込み、3回目の新規候補は両方0件だった。
