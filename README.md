@@ -1,0 +1,53 @@
+# 六等星予報
+
+麺屋六等星（調布）の非公式・少人数向け予報。店舗の [営業案内](https://x.com/menya6tousei) と [呼び出し](https://x.com/oyobidashi6star) を参照する。コードは公開、運用サイトは Cloudflare Access の許可メンバー限定。ChatGPT や外部推論 API は使わない。
+
+- 本日と先6日の営業傾向、開店、記帳、メニュー候補。JST 06:00 に営業日が切り替わり、翌午前1時は25時と表示。週間の各行で根拠を確認できる。
+- 終電の発車時刻とホームまでの分数、余裕を端末ごとに保存。初期値の 00:15、10分、15分は入力例。ダイヤは検索しない。呼出済みの次の枠から、着丼・食事・移動を含めて試算する。
+- 着丼記録はメンバー間で共有。営業日ごとに1人1件、再入力で更新。終電設定は送信しない。公式投稿 URL の取り込みは参加者が実行できる。
+- 投稿がなくても休業と断定しない。未告知のスコアは観測できた日に偏り、同曜日の観測が3日未満のときは全曜日の傾向を使う。予測だけで来店や帰宅を判断せず、リンク先と現地で確認する。
+
+## ローカルで起動
+
+Node.js 24 と npm を使用。リポジトリ直下で実行する。
+
+```sh
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+http://127.0.0.1:8787/ で確認。ローカルの DB は初回空。自動取得も初期状態では停止している。許可のある取得元を [取得手順](docs/sources.md) から選び、別ターミナルで以下を実行すると初期データを入れられる。更新は最長約60秒後。各回各アカウント10件まで。ページの更新ボタンは DB の再読込のみ。
+
+```sh
+SOURCE_MODE=json FEED_URL='https://example.org/feeds/{account}.json' npm run collect
+```
+
+URL は自分のフィードに置き換える。ミラーの利用条件を満たす場合は `SOURCE_MODE=mirror npm run collect`。プロキシが必要な環境では `NODE_USE_ENV_PROXY=1` を追加。ネットワーク不要の例は `test/forecast.test.js` にある。ローカル限定の認証省略は `npm run dev` だけで有効化する。開発サーバーを外部へ転送しない。
+
+## Cloudflare Free で限定運用
+
+1. Cloudflare で管理しているドメイン配下に専用ホスト名を選ぶ。先に Zero Trust → Access → Applications で Self-hosted アプリを作り、ホスト全体を対象にする。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。[Access の JWT 検証](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) で使う Team domain の先頭部分と Application Audience (AUD) を控える。
+2. 以下でログインし D1 を作る。既存 DB を使うなら作成を省く。設定ファイルのコピーは Git 管理外。
+   ```sh
+   npx wrangler login
+   npx wrangler d1 create rokutosei
+   cp wrangler.jsonc wrangler.local.jsonc
+   ```
+3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。トップレベルに `"routes": [{"pattern":"ramen.example.org","custom_domain":true}]` を実ドメインに替えて追加。両方のプレビュー設定は false、run_worker_first は true のまま。LOCAL は設定しない。Worker は署名・発行者・対象・期限・利用者を検証し、不備があれば静的ファイルも含め拒否する。
+4. [取得元の設定](docs/sources.md) に従ってコピー側の SOURCE_MODE と必要な変数を指定。秘密値は `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` のように登録。外部収集のみの場合は disabled を維持する。
+5. ローカル確認後に本番 DB と Worker を反映する。
+   ```sh
+   npx wrangler d1 migrations apply DB --remote --config wrangler.local.jsonc
+   npx wrangler deploy --config wrangler.local.jsonc
+   ```
+6. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。5分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
+
+投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、Worker の同一インスタンス内で最大60秒キャッシュする。別インスタンスの更新に遅れがあり得る。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
+
+## 設計と保守
+
+[調査・設計](docs/design.md) / [取得の差し替えとVM運用](docs/sources.md) / [営業予測と月次評価](docs/tuning.md) / [終電計算と係数の調整](docs/train.md)
+
+実データ、Access 設定、D1 エクスポートや秘密値は公開リポジトリや Issue に添付しない。

@@ -1,0 +1,420 @@
+:root {
+  --ink: #23221d;
+  --paper: #faf8f0;
+  --red: #bc351e;
+  --rule: #ddd8ca;
+  --soft: #676258;
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    15px/1.65 "Helvetica Neue",
+    Arial,
+    "Noto Sans JP",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+header {
+  border-bottom: 2px solid var(--ink);
+}
+.bar,
+main,
+footer {
+  max-width: 1080px;
+  margin: auto;
+  padding: 0 32px;
+}
+.bar,
+h1,
+h2,
+.fields,
+form,
+.hours,
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.bar {
+  height: 78px;
+}
+h1,
+h2,
+h3 {
+  letter-spacing: 0.04em;
+}
+h1 {
+  font-size: 25px;
+  gap: 8px;
+  font-weight: 900;
+}
+h1 span {
+  font-size: 39px;
+  color: var(--red);
+}
+small,
+.muted,
+footer,
+.head,
+.kicker,
+.choice,
+.fields,
+form,
+#reports {
+  font-size: 13px;
+  color: var(--soft);
+}
+button,
+select,
+input {
+  border: 1px solid #cbc6b8;
+  background: #fffdf7;
+  color: var(--ink);
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 15px;
+  border-radius: 6px;
+  min-width: 0;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+  font-size: 14px;
+  white-space: nowrap;
+  font-weight: bold;
+}
+button:hover {
+  background: var(--red);
+  color: white;
+  border-color: var(--red);
+}
+button:disabled {
+  opacity: 0.5;
+}
+#refresh {
+  margin-left: auto;
+  padding: 6px 13px;
+}
+#notice:not(:empty) {
+  margin-top: 20px;
+  background: #fae8d2;
+  padding: 10px 16px;
+  font-size: 13px;
+  border-radius: 6px;
+  color: #823820;
+  overflow-wrap: anywhere;
+}
+.hero {
+  position: relative;
+  padding: 32px 0;
+  border-bottom: 3px solid var(--ink);
+}
+.hero img {
+  position: absolute;
+  width: 39%;
+  right: 2%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#today {
+  width: 58%;
+}
+.kicker,
+h2 span {
+  color: var(--red);
+  font-weight: bold;
+  letter-spacing: 0.1em;
+}
+h3 {
+  font-size: clamp(36px, 5vw, 62px);
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  font-weight: 900;
+}
+.hours {
+  margin: 16px 0;
+  gap: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.hours div + div {
+  border-left: 1px solid #c8c3b6;
+  padding-left: 26px;
+  margin-left: 26px;
+}
+.hours b {
+  display: block;
+  color: var(--ink);
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.25;
+}
+.line small,
+.hours small {
+  margin-left: 2px;
+  font-size: 0.55em;
+}
+.menu {
+  font-weight: bold;
+  font-size: 17px;
+}
+p {
+  margin: 9px 0;
+  font-size: 14px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+a {
+  color: var(--red);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+.grid,
+.feeds {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 6%;
+}
+.grid,
+.bottom {
+  padding: 30px 0;
+}
+h2 {
+  font-size: 21px;
+  margin-bottom: 20px;
+  gap: 10px;
+}
+h2 span {
+  font-size: 13px;
+  border-bottom: 2px solid;
+}
+.line {
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr 1fr 1fr;
+  align-items: center;
+  position: relative;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.line:after {
+  content: "+";
+  position: absolute;
+  right: 2px;
+  color: var(--red);
+}
+details[open] .line:after {
+  content: "−";
+}
+.head:after {
+  display: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover,
+.line span:nth-child(2):not(.head *) {
+  color: var(--red);
+}
+.detail {
+  padding: 12px;
+  background: #f2eee3;
+}
+.detail button {
+  display: block;
+  margin-top: 10px;
+}
+.choice {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px;
+}
+.choice select {
+  border: none;
+  background: transparent;
+  font-weight: bold;
+}
+.fields,
+form {
+  align-items: flex-end;
+  margin: 14px 0;
+  gap: 10px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+input,
+select {
+  width: 100%;
+  height: 46px;
+}
+.answer {
+  margin-top: 20px;
+  background: #f7e6d8;
+  color: #962b19;
+  border-radius: 8px;
+  padding: 18px;
+  font-size: 20px;
+  font-weight: bold;
+  text-align: center;
+}
+.answer b {
+  font-size: 28px;
+}
+summary {
+  font-weight: bold;
+  font-size: 14px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+}
+td,
+th {
+  border-bottom: 1px solid var(--rule);
+  padding: 6px;
+}
+.bottom,
+footer {
+  border-top: 1px solid var(--ink);
+}
+form button {
+  height: 46px;
+}
+#reports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#reports span {
+  background: #ebe8dd;
+  padding: 4px 10px;
+}
+article {
+  min-width: 0;
+}
+article p {
+  white-space: pre-line;
+}
+footer {
+  padding: 26px;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .bar,
+  main {
+    padding: 0 18px;
+  }
+  .bar {
+    height: 64px;
+    gap: 6px;
+  }
+  .bar small {
+    font-size: 10px;
+  }
+  #refresh {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  h1 {
+    font-size: 19px;
+    gap: 4px;
+  }
+  h1 span {
+    font-size: 30px;
+  }
+  .hero {
+    padding: 24px 0;
+  }
+  .hero img {
+    top: 15px;
+    right: -8px;
+    transform: none;
+    width: 34%;
+    max-width: 178px;
+  }
+  #today {
+    width: 100%;
+  }
+  h3 {
+    font-size: clamp(28px, 8.2vw, 40px);
+    margin: 5px 0 30px;
+  }
+  .kicker {
+    font-size: 11px;
+  }
+  .hours div + div {
+    margin-left: 15px;
+    padding-left: 15px;
+  }
+  .menu {
+    font-size: 15px;
+  }
+  .grid,
+  .feeds {
+    display: block;
+  }
+  .grid,
+  .bottom {
+    padding: 22px 0;
+  }
+  #trip {
+    border-top: 1px solid;
+    margin-top: 24px;
+    padding-top: 22px;
+  }
+  .line {
+    font-size: 13px;
+    grid-template-columns: 1.3fr 1.1fr 1fr 1fr;
+  }
+  .head,
+  .muted,
+  .fields {
+    font-size: 12px;
+  }
+  input,
+  select {
+    padding: 6px;
+    font-size: 16px;
+  }
+  .fields label:first-child {
+    flex: 1.2;
+  }
+  #report {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+  }
+  #status input {
+    width: 100%;
+  }
+  article + article {
+    margin-top: 24px;
+  }
+}
+.choice {
+  white-space: nowrap;
+}
+.choice select {
+  width: auto;
+}
+.fields input {
+  height: 46px;
+}

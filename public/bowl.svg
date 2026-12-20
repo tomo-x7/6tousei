@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 285">
+<defs>
+<pattern id="h" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0V6" stroke="#26231d" stroke-width="1.3"/></pattern>
+<g id="pork" stroke="#211f19" stroke-width="3" fill="#f6dbb0"><ellipse rx="55" ry="36"/><ellipse rx="46" ry="29" fill="url(#h)"/><path d="M-40 4Q-18 -31 24 -16Q55 -1 26 16Q-6 32 -24 9Q-33 -7 -7 -10Q18 -13 19 2Q15 12 -3 5" fill="none" stroke="#fff9e7" stroke-width="6"/></g>
+<g id="onion" stroke="#21211e" stroke-width="2" fill="#a4ad70"><ellipse rx="9" ry="5"/><ellipse rx="4" ry="2" fill="#fff8da"/></g>
+</defs>
+<circle cx="216" cy="143" r="127" fill="#e6482b"/>
+<g stroke="#211f19" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="#fff9e7">
+<ellipse cx="210" cy="269" rx="119" ry="7" fill="#211f19"/>
+<path d="M146 230L152 263Q210 281 268 263L274 230Z"/>
+<path d="M50 143Q86 261 210 257Q334 261 370 143Z"/>
+<path d="M70 177Q112 250 197 256Q135 241 114 195" fill="url(#h)" stroke="none"/>
+<path d="M65 174C120 218 300 218 355 174M74 191C151 236 269 236 346 191" fill="none" stroke="#ce3624" stroke-width="5"/>
+<ellipse cx="210" cy="141" rx="161" ry="53"/>
+<ellipse cx="210" cy="144" rx="148" ry="42" fill="#d59346" stroke-width="3"/>
+<path d="M98 126L72 52L119 43L153 116L146 33L199 36L197 113Z" fill="#252822"/>
+<path d="M86 65L98 101M107 56L124 98M160 46L165 90M182 53L185 81" stroke="#76765c" stroke-width="2"/>
+<path d="M225 94L388 15L392 22L226 99ZM224 108L405 60L406 67L225 113Z" fill="#211f19"/>
+<g fill="none" stroke="#ffedac" stroke-width="6">
+<path d="M190 148C257 119 183 101 233 92C257 88 207 150 267 155S249 167 226 172"/>
+<path d="M205 154C277 136 188 115 247 86C275 75 211 141 281 149S267 174 264 174"/>
+<path d="M219 161C285 137 212 106 258 82Q274 72 264 105T278 138"/>
+<path d="M132 158Q155 185 208 167T240 164M152 174Q178 180 202 175"/>
+</g>
+<use href="#pork" transform="translate(139 116) rotate(-12)"/><use href="#pork" transform="translate(155 138) rotate(-9)"/>
+<g transform="translate(302 124) rotate(25)"><ellipse rx="43" ry="31"/><ellipse rx="23" ry="19" fill="#ffb126" stroke-width="2"/></g>
+<use href="#onion" x="191" y="129"/><use href="#onion" x="208" y="139"/><use href="#onion" x="181" y="140"/><use href="#onion" x="195" y="150"/><use href="#onion" x="219" y="152"/><use href="#onion" x="184" y="155"/>
+<path d="M228 68C245 49 208 45 225 19M250 57C265 41 240 40 253 24" stroke="#fff9e7" stroke-width="5" fill="none"/>
+<path d="M39 74v29M25 89h28M365 210v25M353 222h24" stroke-width="3"/>
+</g></svg>
