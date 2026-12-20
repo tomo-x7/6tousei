@@ -45,7 +45,7 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
    npx wrangler d1 create rokutosei
    cp wrangler.jsonc wrangler.local.jsonc
    ```
-3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。トップレベルに `"routes": [{"pattern":"ramen.example.org","custom_domain":true}]` を実ドメインに替えて追加。両方のプレビュー設定は false、run_worker_first は true のまま。LOCAL は設定しない。Worker は署名・発行者・対象・期限・利用者を検証し、不備があれば静的ファイルも含め拒否する。
+3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。トップレベルに `"routes": [{"pattern":"ramen.example.org","custom_domain":true}]` を実ドメインに替えて追加。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。API では Worker がさらに署名・発行者・対象・期限・利用者を検証する。public/ に機密情報や API と同じパスのファイルを置かない。
 4. [取得元の設定](docs/sources.md) に従ってコピー側の SOURCE_MODE と必要な変数を指定。秘密値は `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` のように登録。外部収集のみの場合は disabled を維持する。
 5. ローカル確認後に本番 DB と Worker を反映する。
    ```sh

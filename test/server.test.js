@@ -6,8 +6,8 @@ import { member } from "../src/auth.js";
 import worker from "../src/worker.js";
 import { sync, accounts, statusURL, validReport } from "../src/store.js";
 
-test("Access protects assets and APIs by default", async () => {
-  for (const path of ["/", "/api/dashboard", "/train.js"]) {
+test("Worker rejects unauthenticated API requests and unmatched paths", async () => {
+  for (const path of ["/unknown", "/api/dashboard", "/api/report"]) {
     const r = await worker.fetch(
       new Request("https://example.org" + path, {
         headers: { "Cf-Access-Jwt-Assertion": "fake" },

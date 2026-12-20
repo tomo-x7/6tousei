@@ -124,17 +124,7 @@ async function handle(req, env) {
     cached = null;
     return json({ ok: true });
   }
-  if (!["GET", "HEAD"].includes(req.method) || url.pathname.startsWith("/api/"))
-    return json({ error: "対象がありません" }, 404);
-  const asset = await env.ASSETS.fetch(req);
-  const response = new Response(asset.body, asset);
-  response.headers.set("Cache-Control", "private, no-store");
-  response.headers.set(
-    "Content-Security-Policy",
-    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
-  );
-  response.headers.set("Referrer-Policy", "no-referrer");
-  return response;
+  return json({error:"対象がありません"},404);
 }
 export default {
   async fetch(req, env) {
