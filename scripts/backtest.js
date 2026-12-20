@@ -164,7 +164,7 @@ export function backtest(posts, labels = [], now = new Date()) {
       p.account === 'menya6tousei' &&
       p.ms >= Date.parse(date + 'T12:00:00+09:00') &&
       !firstPrep.has(date) &&
-      isPrepCandidate(p.text)
+      (isPrepCandidate(p.text) || p.hints?.preparing === true)
     )
       firstPrep.set(date, p.ms)
   }

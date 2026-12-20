@@ -1,9 +1,11 @@
-// Explicit administrator action. Uses the same remote D1 counter as the Worker.
+// Explicit administrator action. The --local archive has its own counter and never connects to D1.
 import { analyzeNext } from "../src/analysis.js";
 import { database } from "./db.js";
 const { CLOUDFLARE_ACCOUNT_ID: account, AI_TOKEN: token } = process.env;
-const count = Number(process.argv[2]);
+const local = process.argv[2] === "--local";
+const count = Number(process.argv[local ? 3 : 2]);
 if (
+  process.argv.length !== (local ? 4 : 3) ||
   !/^[a-f0-9]{32}$/i.test(account) ||
   !token ||
   !Number.isInteger(count) ||
@@ -35,9 +37,13 @@ const client = {
     return body.result;
   },
 };
-for (let i = 0; i < count; i++) {
-  const state = await analyzeNext(database(true), client);
-  console.log(i + 1, state);
-  if (state === "failed") process.exitCode = 1;
-  if (!["ok", "skipped"].includes(state)) break;
-}
+if (local) {
+  const { localRun } = await import("./local-analysis.js");
+  await localRun(client, count);
+} else
+  for (let i = 0; i < count; i++) {
+    const state = await analyzeNext(database(true), client);
+    console.log(i + 1, state);
+    if (state === "failed") process.exitCode = 1;
+    if (!["ok", "skipped"].includes(state)) break;
+  }

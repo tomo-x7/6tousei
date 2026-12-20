@@ -71,3 +71,36 @@ test("AI解析は重複を避け、失敗時も予測は継続し、上限で停
   assert.equal(await analyzeNext(db, ai), "limit");
   assert.equal(runs, 2);
 });
+
+test("手元の履歴だけで解析し、否定も保存し、同じ投稿は再送しない", async () => {
+  const { analyzeArchive } = await import("../scripts/local-analysis.js");
+  const cache = new DatabaseSync(":memory:");
+  const rows = [
+    { id: "1", account: "menya6tousei", text: "準備中、は昔の話" },
+    { id: "2", account: "oyobidashi6star", text: "Aの方どうぞ" },
+    { id: "3", account: "menya6tousei", text: "鍋に火を入れました" },
+  ];
+  const seen = [];
+  const client = {
+    async run(model, req) {
+      const text = req.messages[1].content;
+      seen.push(text);
+      return { response: { preparing: text.startsWith("鍋") } };
+    },
+  };
+  const first = await analyzeArchive(rows, client, 1, cache);
+  assert.equal(first.output[0].hints.preparing, false);
+  assert.equal(first.stats.pending, 1);
+  const second = await analyzeArchive(rows, client, 2, cache);
+  assert.equal(second.stats.cached, 1);
+  assert.equal(second.output[2].hints.preparing, true);
+  assert.deepEqual(seen, [rows[0].text, rows[2].text]);
+  assert.ok(!rows[0].hints);
+  cache.prepare("update attempts set used=?").run(policy.dailyLimit);
+  assert.equal(
+    (await analyzeArchive([{ ...rows[0], id: "4" }], client, 1, cache)).stats
+      .pending,
+    1,
+  );
+  cache.close();
+});

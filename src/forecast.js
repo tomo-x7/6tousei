@@ -185,17 +185,20 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       day === dayAt(ms) &&
       !negative.test(text) &&
       !anotherDay.test(text)
+    // Resolve each post independently. A false verdict is different from a missing verdict.
+    const verdict =
+      useAI && eligible && typeof hints?.preparing === 'boolean'
+        ? hints.preparing
+        : undefined
+    const preparing = usePrep && eligible && (verdict ?? isPrepCandidate(text))
     const ai =
       useAI &&
       eligible &&
       day === dayAt(now) &&
-      hints &&
-      now - ms <= t.prepWindowMinutes * 60000
+      now - ms <= t.prepWindowMinutes * 60000 &&
+      (hints?.start || hints?.signup || hints?.menu)
         ? hints
         : null
-    const preparing =
-      usePrep && shop && day === dayAt(ms) && isPrepCandidate(text)
-    const aiPrep = usePrep && ai?.preparing === true
     const cancelPrep =
       shop && prepOnly && day === dayAt(ms) && !/準備完了/.test(text)
     if (!(
@@ -213,11 +216,7 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       continue
     const prev = days.get(day)
     const fresh =
-      planned ||
-      start !== null ||
-      signupStatus === 'started' ||
-      preparing ||
-      aiPrep
+      planned || start !== null || signupStatus === 'started' || preparing
     const newSession =
       prev &&
       fresh &&
@@ -253,12 +252,12 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
     }
     if (menu) d.menu = menu
     if (cancelPrep) {
+      delete d.aiPrep
       delete d.preparing
       delete d.ai
     }
     if (ai) {
       d.ai ??= {}
-      if (aiPrep) d.ai.preparing = minute
       for (const key of ['start', 'signup']) {
         const hint = hintedMinute(ai[key])
         if (hint !== null) d.ai[key] = hint
@@ -271,8 +270,10 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       d.signup === null &&
       (d.start === null || d.start >= minute) &&
       (d.preparing == null || minute - d.preparing > t.prepWindowMinutes)
-    )
+    ) {
       d.preparing = minute
+      d.aiPrep = verdict === true
+    }
     if (signupStatus) {
       d.signupStatus = signupStatus
       if (booking) {
@@ -382,8 +383,7 @@ export function forecast(
       history.some(([, v]) => v.start >= evening)
     if (afterMorning) d = { ...empty(), links: d.links }
 
-    const { preparing, schedule, ai, earlier, ...result } = d
-    const prep = preparing ?? ai?.preparing
+    const { preparing: prep, aiPrep, schedule, ai, earlier, ...result } = d
     const active = prep != null && !i && minute - prep <= t.prepWindowMinutes
     result.date = iso(day)
     result.estimatedStart = result.estimatedSignup = false
@@ -417,7 +417,7 @@ export function forecast(
         : null
     if (active && !known) {
       const base = result.score ?? 50
-      const weight = preparing != null ? t.prepWeight : t.aiPrepWeight
+      const weight = aiPrep ? t.aiPrepWeight : t.prepWeight
       result.score = Math.min(99, Math.round(base + (100 - base) * weight))
     }
     result.outlook =
@@ -434,10 +434,8 @@ export function forecast(
         ? ['公式告知あり']
         : ['営業未告知']
     if (active && !known)
-      reasons.push(
-        preparing != null ? '準備の投稿で上方補正' : 'AIが準備と推定し上方補正',
-      )
-    if (active && known && preparing == null) reasons.push('準備時点はAI推定')
+      reasons.push(aiPrep ? 'AIが準備と推定し上方補正' : '準備の投稿で上方補正')
+    if (active && known && aiPrep) reasons.push('準備時点はAI推定')
     if (earlier)
       reasons.push(
         earlier.start !== null && earlier.start < evening

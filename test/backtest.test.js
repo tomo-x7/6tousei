@@ -121,3 +121,17 @@ test('準備直後の比較は最初の候補で固定し、後続の告知や�
   assert.equal(r.summary.holdout.afterPrep.start.prep.n, 1)
   assert.equal(r.summary.holdout[21].start.eligible, 0)
 })
+
+test('正規表現が拾えない準備の第一報も全方式で同時に比較する', () => {
+  const report = replay(
+    [
+      post('01T19:00', '寸胴を温めます', { preparing: true }),
+      post('01T19:10', '準備中'),
+    ],
+    [label('01')],
+  )
+  const row = report.details.find((d) => d.hour === 'afterPrep')
+  assert.equal(+row.at, +at('01T19:00'))
+  assert.equal(row.predictions.prep.start, null)
+  assert.equal(row.predictions.ai.start, 1190)
+})

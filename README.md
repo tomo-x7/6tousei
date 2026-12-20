@@ -12,7 +12,7 @@
 当日の準備や仕込みから営業の見込みを補正し、過去の準備から記帳・開店までの時間差を推定に使う。営業告知を優先し、準備だけでは営業実績に数えない。
 
 1. [履歴を取り込む](docs/history.md) — 投稿 JSON、JSONL、X API v2 応答、公式投稿 URL 一覧を利用できる。D1 にある投稿だけでも `npm run history` で手元に出力できる。
-2. [Workers AI を使う場合の設定](docs/analysis.md) — 初期値は無効。新しい投稿から順に解析し、結果を D1 に保存。解析後に履歴を再出力する。
+2. [Workers AI を使う場合の設定](docs/analysis.md) — 初期値は無効。準備判定は AI の肯定・否定を優先し、不明時は正規表現に戻る。運用時は解析結果を D1 に保存。手元の過去ログだけで試す場合は [ローカル解析](docs/analysis.md#ローカル履歴を解析して比較する) を参照。
 3. [時系列検証](docs/backtest.md) — `node scripts/backtest.js private/history.json --tune-only > private/tune.json` と `node scripts/report.js private/tune.json > private/tune.md` で前半を確認。調整後に --tune-only を外し別ファイルに出力する。後半で比較し、採否と件数を記録する。
 
 旧版から更新する場合も D1 マイグレーションが必要。local は npm run dev、本番は下記の migrations apply を先に実行する。

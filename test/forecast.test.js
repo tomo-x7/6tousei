@@ -289,3 +289,27 @@ test('昼の4桁の営業時間を読み、価格帯は無視する', () => {
   )
   assert.equal(price.start, null)
 })
+
+test('準備は AI の明示的な肯定・否定を優先。不明・無効時は規則に戻る', () => {
+  const now = at('12-19T18:05')
+  const p = post('12-19T18:00', '準備中')
+  const f = (hints, useAI = true) =>
+    forecast([{ ...p, hints }], now, { useAI })[0]
+  assert.equal(f({ preparing: false }).start, null)
+  assert.equal(f({ preparing: false }, false).start, f({}).start)
+  assert.equal(f(undefined).start, 1130)
+  assert.match(f({ preparing: true }).reason, /AI/)
+  assert.doesNotMatch(f({ preparing: 'false' }).reason, /AI/)
+})
+test('過去の準備時刻もAIで選択し、後から来た無関係な投稿では取り消さない', () => {
+  const posts = [
+    { ...post('12-18T19:00', '準備中の写真'), hints: { preparing: false } },
+    { ...post('12-18T20:00', '火を入れた'), hints: { preparing: true } },
+    post('12-18T20:15', '20:30〜23:00'),
+    { ...post('12-19T18:00', '火を入れた'), hints: { preparing: true } },
+    { ...post('12-19T18:05', '天気の話'), hints: { preparing: false } },
+  ]
+  const [d] = forecast(posts, at('12-19T18:10'))
+  assert.equal(d.start, 1110)
+  assert.match(d.reason, /30分（1回）/)
+})
