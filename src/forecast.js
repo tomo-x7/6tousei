@@ -270,6 +270,14 @@ export function forecast(posts, now = new Date()) {
               (pool.length + 2 * t.priorPerOutcome),
           )
         : null
+    result.outlook =
+      result.score == null
+        ? '告知待ち'
+        : result.score >= t.likelyScore
+          ? '営業しそう'
+          : result.score < t.unlikelyBelow
+            ? '休業寄り'
+            : 'まだ不明'
     const reasons = afterMorning
       ? ['朝・昼営業は終了。夜は未告知']
       : known
@@ -289,6 +297,11 @@ export function forecast(posts, now = new Date()) {
         ? d.start >= evening
         : d.signup >= evening || night.length >= starts.length / 2
     const sample = preferNight ? night : starts.filter((v) => v.start < evening)
+    if (d.start === null && !sample.length && d.signup !== null) {
+      result.estimatedStart = true
+      result.start = rounded(d.signup + t.signupLead)
+      reasons.push('記帳から開店を推定')
+    }
     if (d.start === null && sample.length) {
       result.estimatedStart = true
       result.start = rounded(median(sample.map((v) => v.start)))

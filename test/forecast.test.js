@@ -143,3 +143,9 @@ test('朝の終了後は夜の候補を試算し、実際の告知で更新', ()
   assert.equal(confirmed.estimatedSignup, false)
   assert.equal(confirmed.menu, 'つけめん')
 })
+
+test('履歴なしでも記帳開始後の開店を試算', () => {
+  const [d] = forecast([post('12-19T23:35', '記帳開始')], at('12-19T23:36'))
+  assert.equal(d.start, 1455)
+  assert.equal(d.estimatedStart, true)
+})
