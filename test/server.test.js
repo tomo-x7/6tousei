@@ -93,47 +93,6 @@ test("D1 sync is idempotent, keeping history and last success on failure", async
   );
 });
 
-test("Access validates signature, audience, issuer and expiration with local test keys", async (t) => {
-  const { generateKeyPair, exportJWK, SignJWT } = await import("jose");
-  const pair = await generateKeyPair("RS256");
-  const jwk = await exportJWK(pair.publicKey);
-  const issuer = "https://offline.cloudflareaccess.com";
-  const env = { ACCESS_TEAM: "offline", ACCESS_AUD: "rokutosei" };
-  t.mock.method(globalThis, "fetch", async (url) => {
-    assert.equal(String(url), issuer + "/cdn-cgi/access/certs");
-    return Response.json({ keys: [{ ...jwk, kid: "key" }] });
-  });
-  async function check(override = {}, key = pair.privateKey) {
-    const token = await new SignJWT({
-      iss: issuer,
-      aud: env.ACCESS_AUD,
-      sub: "member",
-      exp: Math.floor(Date.now() / 1000) + 300,
-      ...override,
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "key" })
-      .sign(key);
-    return member(
-      new Request("https://example.org", {
-        headers: { "Cf-Access-Jwt-Assertion": token },
-      }),
-      env,
-    );
-  }
-  assert.equal(await check(), "member");
-  for (const fields of [
-    { aud: "other" },
-    { iss: "other" },
-    { exp: 1 },
-    { sub: "" },
-  ])
-    assert.equal(await check(fields), null);
-  assert.equal(
-    await check({}, (await generateKeyPair("RS256")).privateKey),
-    null,
-  );
-});
-
 test("取得の再試行はアカウント別。予備経路の利用後も主経路を再試行し、回復時に解除", async () => {
   const { sqlite, db } = memoryDB();
   const start = Date.now();
@@ -384,5 +343,9 @@ test("Access保護ホストでは鍵取得を省き、別経路や不正なclaim
     await member(new Request("https://ramen.example.org"), env),
     null,
   );
+  env.ACCESS_TRUSTED_HOST = "";
+  assert.equal(await check(), null);
+  delete env.ACCESS_TRUSTED_HOST;
+  assert.equal(await check(), null);
   assert.equal(fetch.mock.callCount(), 0);
 });

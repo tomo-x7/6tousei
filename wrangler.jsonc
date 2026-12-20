@@ -6,6 +6,7 @@
   "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "6tousei.tomo-x.win", "custom_domain": true }],
   "assets": {
     "directory": "public",
   },
@@ -22,7 +23,7 @@
     "SOURCE_MODE": "fx",
     "FX_FALLBACK": "teapawt",
     "FX_INTERVAL_SECONDS": "30",
-    "ACCESS_TRUSTED_HOST": "",
+    "ACCESS_TRUSTED_HOST": "6tousei.tomo-x.win",
     "ACCESS_TEAM": "",
     "ACCESS_AUD": "",
   },

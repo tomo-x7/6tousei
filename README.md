@@ -38,14 +38,14 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 
 ## Cloudflare Free で限定運用
 
-1. Cloudflare で管理しているドメイン配下に専用ホスト名を選ぶ。先に Zero Trust → Access → Applications で Self-hosted アプリを作り、ホスト全体を対象にする。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。[Access の JWT 検証](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) で使う Team domain の先頭部分と Application Audience (AUD) を控える。
+1. 専用ドメインは `6tousei.tomo-x.win`。先に Zero Trust → Access → Applications で Self-hosted アプリを作り、ホスト全体を対象にする。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。[Access の JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) で使う Team domain の先頭部分と Application Audience (AUD) を控える。
 2. 以下でログインし D1 を作る。既存 DB を使うなら作成を省く。設定ファイルのコピーは Git 管理外。
    ```sh
    npx wrangler login
    npx wrangler d1 create rokutosei
    cp wrangler.jsonc wrangler.local.jsonc
    ```
-3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。トップレベルに `"routes": [{"pattern":"ramen.example.org","custom_domain":true}]` を実ドメインに替えて追加。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。既定では API で Worker がさらに署名・発行者・対象・期限・利用者を検証する。public/ に機密情報や API と同じパスのファイルを置かない。
+3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。wrangler.jsonc には専用ドメインの routes と ACCESS_TRUSTED_HOST を設定済み。既存のコピーを使う場合は両方を反映する。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。public/ に機密情報や API と同じパスのファイルを置かない。
 4. [取得元の設定](docs/sources.md) に従ってコピー側の SOURCE_MODE と必要な変数を指定。秘密値は `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` のように登録。外部収集のみの場合は disabled を維持する。
 5. ローカル確認後に本番 DB と Worker を反映する。
    ```sh
@@ -64,8 +64,8 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 
 実データ、Access 設定、D1 エクスポートや秘密値は公開リポジトリや Issue に添付しない。
 
-### Access で認証を完結させる場合
+### Access による認証
 
-[Worker 全体を Access で保護](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker)し、専用ホストの全パスで Access の認証を必須にする。Bypass、保護外の経路、信頼できない Service Binding 呼び出しを許可しない。実際に適用される Access アプリの AUD を使う。未ログインで偽の Cf-Access-Jwt-Assertion を付けても API に到達できないことを確認してから、コピー側の vars に `"ACCESS_TRUSTED_HOST":"ramen.example.org"` を実ホスト名で指定して再デプロイする。
+署名検証は Cloudflare Access が担当する。Worker は ACCESS_TRUSTED_HOST に指定した HTTPS ホストで JWT をパースし、発行者・AUD・期限・利用者 ID を確認する。ホスト未設定時は本番 API へのアクセスを拒否する。Static Assets 併用時は [ctx.access が渡らない](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#ctxaccess-limitations) ため、着丼報告の識別には JWT の sub を使う。
 
-この設定では指定した HTTPS ホストだけで JWT をパースし、発行者・AUD・期限・利用者 ID を確認する。鍵取得と署名検証は省く。**Access を迂回できるとヘッダーの偽造でなりすませる**。経路が保証できない場合は空文字のままにする。Static Assets 併用時は [ctx.access が渡らない](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#ctxaccess-limitations) ため、着丼報告の識別には JWT の sub を使う。
+**Access を迂回できるとヘッダーの偽造でなりすませる。** デプロイ前に全パスの保護を設定し、保護外の経路や信頼できない Service Binding 呼び出しを許可しない。Wrangler のドメイン指定だけでは Access ポリシーは作成されない。反映後は未ログインで偽の Cf-Access-Jwt-Assertion を付けても Access がリクエストを遮断することを確認する。
