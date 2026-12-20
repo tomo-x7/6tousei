@@ -7,5 +7,5 @@
 ## 構成と境界
 - Cloudflare Workers Cron 毎分（fx は30秒後にも取得） → 取得アダプタ → D1 (投稿ID重複排除、取得状態)。VM不要。差し替え用JSONフィードにも対応。原文・実測値はGitに置かない。
 - Workers の純粋なJS関数で抽出と統計予測。係数と理由を分離。Workers AI は任意で投稿の手掛かりだけを抽出。7営業日分と根拠を返す。端末内の終電設定から再計算。
-- Cloudflare Accessで全経路を限定。静的ファイルは Assets から直接配信し、セキュリティヘッダーは public/_headers で設定。API は Worker でも JWT を検証する。検証用ローカル設定を分離。任意で身内の着丼実績を共有。
+- Cloudflare Accessで全経路を限定。静的ファイルは Assets から直接配信し、セキュリティヘッダーは public/_headers で設定。API は既定で JWT を検証し、全経路を Access で保護した構成では README の ACCESS_TRUSTED_HOST で署名の再検証を省ける。検証用ローカル設定を分離。任意で身内の着丼実績を共有。
 - [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) 10万リクエスト/日、CPU 10ms/回。[D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) 読取500万行・書込10万行/日。Cron 1,440回/日。fx の通常時は2アカウントで合計5,760回/日取得し、同期行を更新。既知ID確認は約17万行/日。履歴取得を制限しキャッシュする。実負荷は運用時に計測。

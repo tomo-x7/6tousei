@@ -334,3 +334,55 @@ test("閲覧がなくてもCronで週間予測を保存する", async () => {
   const row = sqlite.prepare("SELECT * FROM forecast_log").get();
   assert.equal(JSON.parse(row.days).length, 7);
 });
+
+test("Access保護ホストでは鍵取得を省き、別経路や不正なclaimsを拒否", async (t) => {
+  const env = {
+    ACCESS_TEAM: "test",
+    ACCESS_AUD: "app",
+    ACCESS_TRUSTED_HOST: "ramen.example.org",
+  };
+  const fetch = t.mock.method(globalThis, "fetch", () => {
+    throw Error("unexpected JWKS");
+  });
+  const check = (fields = {}, origin = "https://ramen.example.org") => {
+    const body = {
+      iss: "https://test.cloudflareaccess.com",
+      sub: "person",
+      exp: Math.floor(Date.now() / 1000) + 300,
+      aud: ["app"],
+      ...fields,
+    };
+    const token =
+      "eyJhbGciOiJSUzI1NiJ9." +
+      Buffer.from(JSON.stringify(body)).toString("base64url") +
+      ".ignored";
+    return member(
+      new Request(origin + "/api/report", {
+        headers: { "Cf-Access-Jwt-Assertion": token },
+      }),
+      env,
+    );
+  };
+  assert.equal(await check(), "person");
+  for (const fields of [
+    { aud: ["other"] },
+    { iss: "wrong" },
+    { exp: 0 },
+    { exp: "9999999999" },
+    { sub: 1 },
+    { sub: "" },
+    { nbf: 9999999999 },
+  ])
+    assert.equal(await check(fields), null);
+  for (const origin of [
+    "http://ramen.example.org",
+    "https://ramen.example.org.evil.test",
+    "https://preview.workers.dev",
+  ])
+    assert.equal(await check({}, origin), null);
+  assert.equal(
+    await member(new Request("https://ramen.example.org"), env),
+    null,
+  );
+  assert.equal(fetch.mock.callCount(), 0);
+});

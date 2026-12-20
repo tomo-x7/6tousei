@@ -22,6 +22,7 @@
     "SOURCE_MODE": "fx",
     "FX_FALLBACK": "teapawt",
     "FX_INTERVAL_SECONDS": "30",
+    "ACCESS_TRUSTED_HOST": "",
     "ACCESS_TEAM": "",
     "ACCESS_AUD": "",
   },
