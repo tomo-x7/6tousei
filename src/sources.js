@@ -20,7 +20,7 @@ async function read(url, format, token) {
   return response[format]()
 }
 
-function normalize(account, { id, createdAt, text }) {
+export function normalize(account, { id, createdAt, text }) {
   const time = Date.parse(createdAt)
   if (!validId(id) || typeof text !== 'string' || text.length > 30000 ||
       typeof createdAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(createdAt) ||
