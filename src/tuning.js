@@ -8,5 +8,10 @@ export const tuning = Object.freeze({
   priorPerOutcome: 2,
   eveningHour: 17,
   signupLead: 40,
+  prepSignupMinutes: 15,
+  prepStartMinutes: 50,
+  prepWindowMinutes: 240,
+  prepWeight: 0.35,
+  aiPrepWeight: 0.2,
   roundMinutes: 5,
 })

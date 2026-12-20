@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forecast } from '../src/forecast.js'
+import { forecast, outcomes } from '../src/forecast.js'
 
 let id = 0
 const at = (stamp) => new Date('2026-' + stamp + '+09:00')
@@ -148,4 +148,144 @@ test('履歴なしでも記帳開始後の開店を試算', () => {
   const [d] = forecast([post('12-19T23:35', '記帳開始')], at('12-19T23:36'))
   assert.equal(d.start, 1455)
   assert.equal(d.estimatedStart, true)
+})
+
+test('準備からの時間差を過去の同時間帯だけで集計し、深夜も当日扱い', () => {
+  const posts = [
+    post('12-16T07:00', 'じゅんびちゅう'),
+    post('12-16T07:25', '記帳開始'),
+    post('12-16T07:45', '8:10〜9:30'),
+    post('12-17T19:00', '仕込み中'),
+    post('12-17T19:10', '記帳開始'),
+    post('12-17T19:15', '19:40〜24:30'),
+    post('12-18T23:30', '準備します'),
+    post('12-18T23:50', '記帳開始'),
+    post('12-19T00:10', '12/18 24:30〜28:30'),
+    post('12-19T23:50', '仕込んでます'),
+    post('12-20T00:20', '記帳開始'),
+  ]
+  const now = at('12-20T00:00')
+  const [d] = forecast(posts, now)
+  const [base] = forecast(posts, now, { usePrep: false, useAI: false })
+  assert.equal(d.status, 'unknown')
+  assert.equal(d.start, 1480)
+  assert.equal(d.signup, 1445)
+  assert.ok(d.score > base.score && d.score < 100)
+  assert.notEqual(d.start, base.start)
+  assert.match(d.reason, /準備から開店まで50分（2回）/)
+  assert.equal(d.estimatedStart, true)
+  assert.equal(d.estimatedSignup, true)
+  assert.equal(forecast(posts, at('12-20T00:21'))[0].signup, 1460)
+})
+
+test('準備の否定、別日向けの仕込み、終了・取消しと古い投稿は根拠にしない', () => {
+  for (const text of [
+    '準備していない',
+    '仕込み終了',
+    '明日のために準備中',
+    '仕込みだけ',
+    '準備中ではありません',
+    '準備しますか？',
+    '仕込みが終わった',
+  ]) {
+    const posts = [
+      {
+        ...post('12-19T18:00', text),
+        hints: { preparing: true, start: '23:30' },
+      },
+    ]
+    assert.ok(
+      forecast(posts, at('12-19T18:05')).every(
+        (d) => d.score === null && d.start === null,
+      ),
+      text,
+    )
+  }
+  const posts = [post('12-19T18:00', '18時から仕込み')]
+  assert.equal(forecast(posts, at('12-19T18:05'))[0].status, 'unknown')
+  assert.equal(forecast(posts, at('12-19T23:00'))[0].score, null)
+  posts.push(post('12-19T18:30', '仕込み中止'))
+  assert.equal(forecast(posts, at('12-19T18:35'))[0].start, null)
+  posts.push(post('12-19T18:40', '準備していましたが本日休業'))
+  assert.equal(forecast(posts, at('12-19T18:45'))[0].score, 0)
+})
+
+test('AIヒントを告知や実績と分離し、規則で判明した項目を優先', () => {
+  const posts = [
+    {
+      ...post('12-19T22:00', '火を入れた'),
+      hints: { preparing: true, start: '00:30', signup: '23:00', menu: '味噌' },
+    },
+    post('12-19T22:45', '記帳開始'),
+    post('12-19T22:50', '24:10〜28:00 塩らーめん'),
+  ]
+  const now = at('12-19T22:30')
+  const [hint] = forecast(posts, now)
+  assert.equal(hint.start, 1470)
+  assert.equal(hint.signup, 1380)
+  assert.equal(hint.status, 'unknown')
+  assert.equal(hint.signupStatus, 'unknown')
+  assert.ok(hint.estimatedStart && hint.estimatedSignup)
+  assert.match(hint.menu, /候補.*味噌/)
+  assert.match(hint.reason, /AI/)
+  assert.equal(forecast(posts, now, { useAI: false })[0].start, null)
+  assert.deepEqual(outcomes(posts, now), [])
+  const [d] = forecast(posts, at('12-19T23:00'))
+  assert.equal(d.start, 1450)
+  assert.equal(d.signup, 1365)
+  assert.equal(d.menu, '塩らーめん')
+  assert.equal(d.estimatedStart, false)
+  assert.equal(d.estimatedSignup, false)
+})
+
+test('朝の終了後の準備は夜の推定に使い、評価用の実績からは除外', () => {
+  const posts = [
+    post('01-01T17:00', '本日休業'),
+    post('12-18T22:00', '仕込み中'),
+    post('12-19T07:30', '7:45〜9:00 つけめん'),
+    post('12-19T07:50', '記帳解除', true),
+    post('12-19T09:01', 'おしまい'),
+    post('12-19T20:00', '準備中'),
+    post('12-19T20:20', '記帳開始'),
+    post('12-19T20:30', '20:45〜25:00 ラーメン'),
+    post('12-19T20:35', '明日はお休み'),
+  ]
+  const now = at('12-19T20:10')
+  const [d] = forecast(posts, now)
+  assert.equal(d.start, 1250)
+  assert.equal(d.signup, 1215)
+  assert.equal(d.status, 'unknown')
+  assert.equal(d.signupStatus, 'unknown')
+  assert.deepEqual(outcomes(posts, now), [
+    { date: '2026-01-01', open: false, signup: null, start: null, menu: '' },
+    {
+      date: '2026-12-19',
+      open: true,
+      signup: null,
+      start: 465,
+      menu: 'つけめん',
+    },
+  ])
+  assert.deepEqual(outcomes(posts, at('12-19T21:00')).at(-1), {
+    date: '2026-12-19',
+    open: true,
+    signup: 1220,
+    start: 1245,
+    menu: 'ラーメン',
+  })
+})
+
+test('昼の4桁の営業時間を読み、価格帯は無視する', () => {
+  const [lunch] = forecast(
+    [post('12-15T10:38', '準備中。\n昼1200〜1600くらい')],
+    at('12-15T10:40'),
+  )
+  assert.equal(lunch.start, 720)
+  assert.equal(lunch.end, 960)
+  assert.equal(lunch.estimatedStart, false)
+  const [price] = forecast(
+    [post('12-15T10:38', '中華そば 1200〜1600円')],
+    at('12-15T10:40'),
+  )
+  assert.equal(price.start, null)
 })
