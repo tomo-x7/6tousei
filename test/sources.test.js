@@ -44,6 +44,7 @@ test('JSONは許可した投稿のみを重複なくUTCに揃え、部分失敗�
   t.mock.method(globalThis, 'fetch', (url, init) => {
     assert.equal(url, 'https://example.org/menya6tousei.json')
     assert.equal(init.headers.Authorization, 'Bearer secret')
+    assert.equal(init.headers['User-Agent'], undefined)
     assert.equal(init.redirect, 'error')
     return Response.json([
       row,
@@ -195,4 +196,25 @@ test('teapawtの写真リンクや第三者投稿を混ぜず投稿IDを降順�
   )
   assert.deepEqual(seen, ['10', '7', '2'])
   assert.equal(posts.length, 3)
+})
+
+test('WorkersでもFxTwitterのタイムラインと個別投稿にアプリ識別子を送る', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const headers = new Headers(init.headers)
+    assert.equal(
+      headers.get('user-agent'),
+      'Rokutosei/1.0 (+https://github.com/tomo-x7/6tousei)',
+    )
+    assert.equal(headers.has('authorization'), false)
+    seen.push(new URL(url).pathname)
+    if (url.includes('/2/profile/')) return new Response(null, { status: 401 })
+    return status(row.id)
+  })
+  await assert.rejects(fetchPosts(shop, { SOURCE_MODE: 'fx' }), { status: 401 })
+  await fetchStatus(shop, row.id)
+  assert.deepEqual(seen, [
+    '/2/profile/' + shop + '/statuses',
+    '/' + shop + '/status/' + row.id,
+  ])
 })

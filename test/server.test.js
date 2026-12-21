@@ -331,3 +331,29 @@ test("Access保護ホストでsubだけを読み取り、別経路と無効な�
   assert.equal(await check(), null);
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test("401の手動復旧では429・長いRetry-After・他の失敗を変更しない", () => {
+  const { sqlite } = memoryDB();
+  const sql = readFileSync("scripts/retry-fx-401.sql", "utf8");
+  const now = Date.now();
+  const start = now - 120000;
+  for (const [status, delay, reset] of [
+    [401, 900000, true],
+    [401, 1000000, false],
+    [429, 900000, false],
+    [500, 900000, false],
+  ]) {
+    const until = start + delay;
+    sqlite
+      .prepare(
+        "INSERT OR REPLACE INTO sync(account,failures,retryAt) VALUES(?,5,?)",
+      )
+      .run(accounts[0], until);
+    sqlite
+      .prepare(
+        "INSERT INTO poll_log(account,provider,status,startedAt,finishedAt,retryAt,newCount) VALUES(?,'fx',?,?,?,?,0)",
+      )
+      .run(accounts[0], status, start, start + 1000, until);
+    assert.equal(sqlite.prepare(sql).run().changes, Number(reset));
+  }
+});

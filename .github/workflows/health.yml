@@ -1,6 +1,11 @@
 name: Check polling health
 on:
   workflow_dispatch:
+    inputs:
+      retry_fx_401:
+        description: "修正後にFxTwitterの401による待機を解除し、次のCronで再試行"
+        type: boolean
+        default: false
   schedule:
     - cron: '7,27,47 * * * *'
   push:
@@ -29,6 +34,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/rss.js
+      - name: Retry previously unauthorized FxTwitter requests on next Cron
+        if: github.event_name == 'workflow_dispatch' && inputs.retry_fx_401
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import { database } from './scripts/db.js'
+          import { readFileSync } from 'node:fs'
+          process.env.D1_ID = readFileSync('wrangler.jsonc','utf8').match(/"database_id":\s*"([a-f0-9-]+)"/)[1]
+          const result = await database(true).prepare(readFileSync('scripts/retry-fx-401.sql','utf8')).bind().run()
+          console.log('Reset local backoff for', result.meta.changes, 'accounts')
+          JS
       - name: Read aggregate health only
         if: always() && github.event_name != 'schedule'
         env:
@@ -45,6 +63,9 @@ jobs:
              round((julianday('now')-julianday(success))*1440) successMinAgo,failures,
              EXISTS(SELECT 1 FROM posts WHERE posts.account=sync.account) hasPosts
              FROM sync WHERE account IN ('menya6tousei','oyobidashi6star')`,
+            `SELECT account,status,error,round((unixepoch()*1000-startedAt)/1000) secondsAgo
+             FROM poll_log WHERE provider='fx' AND startedAt>(unixepoch()-3600)*1000
+             ORDER BY startedAt DESC LIMIT 6`,
             `SELECT account,provider,status,error,count(*) attempts FROM poll_log
              WHERE startedAt>(unixepoch()-3600)*1000 AND account IN ('menya6tousei','oyobidashi6star')
              AND provider IN ('fx','teapawt','mirror','json','rss')

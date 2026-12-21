@@ -8,10 +8,15 @@ const limit = 10
 
 async function read(url, format, token) {
   // Redirects are never required, and the private feed token must stay on its origin.
+  const headers = token ? { Authorization: 'Bearer ' + token } : {}
+  // Workers may omit User-Agent by default. FxTwitter requires client identification.
+  if (new URL(url).origin === 'https://api.fxtwitter.com')
+    headers['User-Agent'] =
+      'Rokutosei/1.0 (+https://github.com/tomo-x7/6tousei)'
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(10000),
-    headers: token ? { Authorization: 'Bearer ' + token } : {},
+    headers,
   })
   if (!response.ok) {
     await response.body?.cancel()
