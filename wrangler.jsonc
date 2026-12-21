@@ -6,7 +6,7 @@
   "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "6tousei.tomo-x.win", "custom_domain": true }],
+  "routes": [{ "pattern": "6tousei.tomo-x.win", "zone_name": "tomo-x.win", "custom_domain": true }],
   "assets": {
     "directory": "public",
   },
