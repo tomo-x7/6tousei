@@ -1,0 +1,38 @@
+name: Check polling health
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/health.yml, src/sources.js, src/store.js]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.repository == 'tomo-x7/6tousei'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Read aggregate health only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import {database} from './scripts/db.js'
+          import {readFileSync} from 'node:fs'
+          process.env.D1_ID = readFileSync('wrangler.jsonc','utf8').match(/"database_id":\s*"([a-f0-9-]+)"/)[1]
+          const db = database(true)
+          for(const sql of [
+            `SELECT account,round((julianday('now')-julianday(checked))*1440) checkedMinAgo,
+             round((julianday('now')-julianday(success))*1440) successMinAgo,failures,
+             EXISTS(SELECT 1 FROM posts WHERE posts.account=sync.account) hasPosts
+             FROM sync WHERE account IN ('menya6tousei','oyobidashi6star')`,
+            `SELECT account,provider,status,error,count(*) attempts FROM poll_log
+             WHERE startedAt>(unixepoch()-3600)*1000 AND account IN ('menya6tousei','oyobidashi6star')
+             AND provider IN ('fx','teapawt','mirror','json')
+             GROUP BY account,provider,status,error`
+          ]) console.table((await db.prepare(sql).bind().all()).results)
+          JS
