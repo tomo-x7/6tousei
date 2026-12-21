@@ -39,19 +39,12 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 ## Cloudflare Free で限定運用
 
 1. 専用ドメインは `6tousei.tomo-x.win`。Workers & Pages → rokutosei → Access → [Protect this Worker behind Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) で **All traffic** を選ぶ。カスタムドメインも保護対象になる。Worker が未作成なら、先に公開経路のない状態で作成して保護を設定する。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。
-2. 作成済みの D1 `rokutosei` を `DB` に設定済み。以下でログインし、初回のみ設定をコピーする。設定ファイルのコピーは Git 管理外。
-   ```sh
-   npx wrangler login
-   cp wrangler.jsonc wrangler.local.jsonc
-   ```
-3. wrangler.jsonc には専用ドメインの routes と ACCESS_TRUSTED_HOST を設定済み。既存のコピーを使う場合は database_id、routes、ACCESS_TRUSTED_HOST を同期する。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。public/ に機密情報や API と同じパスのファイルを置かない。
-4. [取得元の設定](docs/sources.md) に従ってコピー側の SOURCE_MODE と必要な変数を指定。秘密値は `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` のように登録。外部収集のみの場合は disabled を維持する。
-5. ローカル確認後に本番 DB と Worker を反映する。
-   ```sh
-   npx wrangler d1 migrations apply DB --remote --config wrangler.local.jsonc
-   npx wrangler deploy --config wrangler.local.jsonc
-   ```
-6. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
+2. Workers Builds の Git 連携を使っている場合は自動デプロイを停止する。GitHub Actions はリポジトリの `wrangler.jsonc` を使う。D1 の `rokutosei`、専用ドメイン、[取得元](docs/sources.md)は設定済み。workers_dev と preview_urls は false を維持し、LOCAL は設定しない。public/ に秘密値を置かない。
+3. [GitHub Actions の Secrets](https://github.com/tomo-x7/6tousei/settings/secrets/actions) に次の2つを登録する。Access を有効にしてからトークンを登録する。
+   - `CLOUDFLARE_ACCOUNT_ID` は D1 を所有する Cloudflare のアカウント ID。Actions の Variables でも可。
+   - `CLOUDFLARE_API_TOKEN` は [Cloudflare API トークン](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)。Edit Cloudflare Workers テンプレートに D1 Edit を追加し、Workers Scripts Edit、Workers Routes Edit、Zone Read を確認する。対象は該当アカウントと tomo-x.win ゾーンに限定する。
+4. `main` への push で [Deploy rokutosei](https://github.com/tomo-x7/6tousei/actions/workflows/deploy.yml) が動く。初回設定後や復旧時は Run workflow で main を選んでもよい。依存関係のインストール、テスト、ビルドが成功し、main の先頭と一致する場合に本番 D1 の未適用マイグレーションを実行し、Worker と静的ファイルを反映する。デプロイは直列で実行する。DB 変更はデプロイ失敗時も残るため、直前の Worker と互換性を保つ。
+5. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
 
 投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、D1 の変更番号で別インスタンスからの更新も検知する。表示中の1端末につき最大約2,880回/日の定期確認が発生する。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
 

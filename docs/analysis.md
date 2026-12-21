@@ -1,6 +1,6 @@
 # Workers AI による任意の投稿解析
 
-通常はオフ。使う場合は本番用の wrangler.local.jsonc にトップレベルで `"ai": {"binding":"AI"}` を追加し、vars に `"AI_ENABLED":"true"` を指定する。再デプロイ前に D1 の 0002_analysis.sql まで適用する。ローカル開発で AI binding を有効にするとリモートの利用枠を消費するので注意。
+通常はオフ。使う場合は本番用の wrangler.jsonc にトップレベルで `"ai": {"binding":"AI"}` を追加し、vars に `"AI_ENABLED":"true"` を指定する。再デプロイ前に D1 の 0002_analysis.sql まで適用する。ローカル開発で AI binding を有効にするとリモートの利用枠を消費するので注意。
 
 - 1分ごとの Cron で新しい未処理の店舗投稿を1件ずつ確認。SOURCE_MODE が disabled でも Node や手動で入れた投稿を解析する。呼出・着丼報告・終電設定・ユーザー情報は送らない。対象は店舗の本文だけで、返信など一部の投稿、空欄、768バイト超はスキップする。
 - [Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/) に準備、開店時刻、記帳開始、品名の JSON を要求。型やキーを検証し、時刻と品名は原文と突き合わせる。AI の推定は告知確定や正解データに使わない。誤読はあり得るため元の案内も確認する。
