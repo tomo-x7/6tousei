@@ -21,7 +21,7 @@
   "vars": {
     "AI_ENABLED": "false",
     "SOURCE_MODE": "fx",
-    "FX_FALLBACK": "teapawt",
+    "FX_FALLBACK": "",
     "FX_INTERVAL_SECONDS": "30",
     "ACCESS_TRUSTED_HOST": "6tousei.tomo-x.win",
   },

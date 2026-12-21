@@ -147,7 +147,7 @@ export async function sync(
       writes.push(
         db
           .prepare(
-            "INSERT INTO sync(account,checked,success,error,provider,failures,retryAt,backupAt) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET checked=excluded.checked,success=COALESCE(excluded.success,sync.success),error=excluded.error,provider=excluded.provider,failures=excluded.failures,retryAt=excluded.retryAt,backupAt=excluded.backupAt",
+            "INSERT INTO sync(account,checked,success,error,provider,failures,retryAt,backupAt) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET checked=excluded.checked,success=COALESCE(excluded.success,sync.success),error=excluded.error,provider=CASE WHEN excluded.success IS NULL AND sync.provider='rss' THEN sync.provider ELSE excluded.provider END,failures=excluded.failures,retryAt=excluded.retryAt,backupAt=excluded.backupAt",
           )
           .bind(
             account,

@@ -151,11 +151,13 @@ function renderSources(sources) {
           : "") +
         '<p class="muted">自動取得の最終成功　' +
         stamp(s.success) +
-        (s.provider === "teapawt"
-          ? "　予備経路（teapawt）"
-          : s.provider === "fx"
-            ? "　FxTwitter v2"
-            : "") +
+        (s.provider === "rss"
+          ? "　予備RSS（更新目安40分以上）"
+          : s.provider === "teapawt"
+            ? "　予備経路（teapawt）"
+            : s.provider === "fx"
+              ? "　FxTwitter v2"
+              : "") +
         (s.retryAt > Date.now() ? "　再試行 " + stamp(s.retryAt) : "") +
         "</p></article>"
       );

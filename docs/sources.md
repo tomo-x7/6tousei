@@ -5,7 +5,7 @@
 ## FxTwitter v2（推奨）
 
 - `SOURCE_MODE=fx` で両アカウントの [タイムライン](https://api.fxtwitter.com/2/profile/menya6tousei/statuses?count=10&with_replies=1) を取得する。API キーは不要。with_replies=1 は取得を安定させるために指定する。返信、リポスト、返信先の他人の投稿を除外し、数値の著者 ID とハンドルを確認する。投稿 ID は文字列のまま重複排除。user timeline には count より多くの項目が含まれる場合もあるため新着順に最大10件を保存する。
-- 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":"teapawt"` を指定し、triggers.crons を `["* * * * *"]` に更新する。0005_forecasts.sql まで適用してからデプロイする。
+- 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":""` を指定し、triggers.crons を `["* * * * *"]` に更新する。0005_forecasts.sql まで適用してからデプロイする。
 - Workers では1分ごとの Cron 開始時と開始約30秒後に取得する。最初の処理が30秒以上かかれば2回目を省略。通常時は合計4リクエスト/分。Free の CPU 上限に達する場合は FX_INTERVAL_SECONDS を文字列の 60 にすると毎分1回になる。mirror と json は5分ごと。AI は有効時に毎分最大1件、日次上限は変わらない。
 - アカウント別に失敗回数と次回試行時刻を D1 に保存する。失敗後は1、2、4、8、15分の順に待ち、成功で解除。Retry-After が長ければそちらを優先。429 や Retry-After 指定時は予備経路でも同じサービスに問い合わせない。
 - `FX_FALLBACK=teapawt` は主経路の失敗時に [公開プロフィール](https://teapawt.net/menya6tousei) から直近10件の投稿 ID を探し、新しい候補を最大3件 FxTwitter の個別 API で照合する。予備経路の問い合わせは各アカウントにつき最短5分間隔。FxTwitter 全体が停止した場合は取得できない。無効にするには値を空にする。[自動アクセスに関する記載](https://teapawt.net/robots.txt) を確認し、検索ページは使用しない。
@@ -63,3 +63,11 @@ JS
 0004_observations.sql 以降、POLL_METRICS の設定にかかわらず、各アカウントの取得開始・終了、Cron の予定時刻、経路、結果、候補件数、再試行予定を D1 の poll_log に30日間保持する。主経路の障害と予備経路の結果は別行。バックオフ中の見送りは試行に数えない。1件は取得アダプタ1回分。複数 HTTP リクエストを行う方式の status は経路単位の成功（200）または捕捉した HTTP エラーで、個々の通信の記録ではない。取得エラーは種別だけを記録し、URL・本文・例外メッセージはログに含めない。
 
 posts の firstSeenAt は取得処理が投稿を返した時刻、analyzedAt は解析結果の保存時刻。すべて UTC の Unix ミリ秒。投稿 ID が再出現しても初回は変更しない。過去の一括投入と移行前の初回時刻は推定せず空欄。手動追加と初回の履歴同期を遅延集計から除外する。再開後の過去投稿や取得元のキャッシュによる遅れは実際の検知遅延に含まれる。D1 が利用できず記録自体に失敗した場合は Workers の実行ログも確認する。
+
+### 本番の予備取得
+
+Worker から FxTwitter が 401、予備のプロフィール取得が 429 を返し、個別照合も FxTwitter に依存していたため、Worker の FX_FALLBACK は空にした。主経路の30秒間隔と失敗時のバックオフは維持する。
+
+GitHub Actions の Check polling health が毎時 7・27・47 分に D1 の状態を確認し、最終成功から10分以上経過したアカウントだけ teapawt の公開 RSS を取得する。各フィードの TTL に合わせ最短40分間隔とし、Retry-After が長ければそちらを優先する。Actions の遅延・スキップや配信側のキャッシュでさらに遅れる場合がある。手動実行でも間隔を守る。予備取得を止めるにはこのワークフローを無効にする。
+
+scripts/rss.js で投稿者名・リンク・ID・日時が一致した直近の本文を最大20件保存する。返信、固定投稿、画像のみの投稿は対象外。ID と時刻の整合性は投稿内容の真正性までは保証しない。主経路の失敗数と再試行時刻は維持する。公開ログには経路別の成否などの集計だけを出し、投稿本文や着丼報告は出さない。
