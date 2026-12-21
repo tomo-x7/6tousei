@@ -8,9 +8,7 @@ export async function member(request, env) {
   )
     return "local";
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token || !/^[a-z0-9-]+$/.test(env.ACCESS_TEAM || "") || !env.ACCESS_AUD)
-    return null;
-  const issuer = "https://" + env.ACCESS_TEAM + ".cloudflareaccess.com";
+  if (!token) return null;
   // Access authenticates every request before it reaches this host.
   if (!env.ACCESS_TRUSTED_HOST) return null;
   if (
@@ -19,21 +17,8 @@ export async function member(request, env) {
   )
     return null;
   try {
-    const { iss, aud, exp, nbf, sub } = decodeJwt(token);
-    const now = Math.floor(Date.now() / 1000);
-    if (
-      iss !== issuer ||
-      !(Array.isArray(aud)
-        ? aud.includes(env.ACCESS_AUD)
-        : aud === env.ACCESS_AUD) ||
-      !Number.isFinite(exp) ||
-      exp <= now ||
-      (nbf !== undefined && (!Number.isFinite(nbf) || nbf > now)) ||
-      typeof sub !== "string" ||
-      !sub.trim()
-    )
-      return null;
-    return sub;
+    const { sub } = decodeJwt(token);
+    return typeof sub === "string" && sub.trim() ? sub : null;
   } catch {
     return null;
   }

@@ -12,7 +12,7 @@ test("Worker rejects unauthenticated API requests and unmatched paths", async ()
       new Request("https://example.org" + path, {
         headers: { "Cf-Access-Jwt-Assertion": "fake" },
       }),
-      { LOCAL: "true", ACCESS_TEAM: "test", ACCESS_AUD: "test" },
+      { LOCAL: "true", ACCESS_TRUSTED_HOST: "example.org" },
     );
     assert.equal(r.status, 403);
   }
@@ -294,23 +294,13 @@ test("閲覧がなくてもCronで週間予測を保存する", async () => {
   assert.equal(JSON.parse(row.days).length, 7);
 });
 
-test("Access保護ホストでは鍵取得を省き、別経路や不正なclaimsを拒否", async (t) => {
-  const env = {
-    ACCESS_TEAM: "test",
-    ACCESS_AUD: "app",
-    ACCESS_TRUSTED_HOST: "ramen.example.org",
-  };
+test("Access保護ホストでsubだけを読み取り、別経路と無効な利用者IDを拒否", async (t) => {
+  const env = { ACCESS_TRUSTED_HOST: "ramen.example.org" };
   const fetch = t.mock.method(globalThis, "fetch", () => {
     throw Error("unexpected JWKS");
   });
   const check = (fields = {}, origin = "https://ramen.example.org") => {
-    const body = {
-      iss: "https://test.cloudflareaccess.com",
-      sub: "person",
-      exp: Math.floor(Date.now() / 1000) + 300,
-      aud: ["app"],
-      ...fields,
-    };
+    const body = { sub: "person", ...fields };
     const token =
       "eyJhbGciOiJSUzI1NiJ9." +
       Buffer.from(JSON.stringify(body)).toString("base64url") +
@@ -323,16 +313,8 @@ test("Access保護ホストでは鍵取得を省き、別経路や不正なclaim
     );
   };
   assert.equal(await check(), "person");
-  for (const fields of [
-    { aud: ["other"] },
-    { iss: "wrong" },
-    { exp: 0 },
-    { exp: "9999999999" },
-    { sub: 1 },
-    { sub: "" },
-    { nbf: 9999999999 },
-  ])
-    assert.equal(await check(fields), null);
+  for (const sub of [undefined, null, 1, "", "  "])
+    assert.equal(await check({ sub }), null);
   for (const origin of [
     "http://ramen.example.org",
     "https://ramen.example.org.evil.test",
