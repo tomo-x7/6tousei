@@ -36,7 +36,7 @@ async function list(path, label) {
 
 // Avoid replacing domain records when the expected binding already exists.
 const domains = await list(
-  `accounts/${account}/workers/domains/records?service=${config.name}&environment=production`,
+  `accounts/${account}/workers/domains?service=${config.name}&environment=production`,
   "Worker domains",
 );
 if (
