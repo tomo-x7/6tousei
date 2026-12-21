@@ -50,5 +50,6 @@ jobs:
             echo "::error::Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID after enabling Access for all traffic."
             exit 1
           fi
+          node scripts/deploy-config.js
           npx --no-install wrangler d1 migrations apply DB --remote
-          npx --no-install wrangler deploy
+          npx --no-install wrangler deploy --config wrangler.local.ci.json

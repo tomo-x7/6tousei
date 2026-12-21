@@ -44,6 +44,7 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
    - `CLOUDFLARE_ACCOUNT_ID` は D1 を所有する Cloudflare のアカウント ID。Actions の Variables でも可。
    - `CLOUDFLARE_API_TOKEN` は [Cloudflare API トークン](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)。Edit Cloudflare Workers テンプレートに D1 Edit を追加し、Workers Scripts Edit、Workers Routes Edit、Zone Read を確認する。対象は該当アカウントと tomo-x.win ゾーンに限定する。
 4. `main` への push で [Deploy rokutosei](https://github.com/tomo-x7/6tousei/actions/workflows/deploy.yml) が動く。初回設定後や復旧時は Run workflow で main を選んでもよい。依存関係のインストール、テスト、ビルドが成功し、main の先頭と一致する場合に本番 D1 の未適用マイグレーションを実行し、Worker と静的ファイルを反映する。デプロイは直列で実行する。DB 変更はデプロイ失敗時も残るため、直前の Worker と互換性を保つ。
+   本番変更前に scripts/deploy-config.js が専用ドメインを照合する。対象 Worker に設定済みならドメインを再登録しない。未確認の場合は同じアカウントの親ゾーンを検索して ID を使う。どちらも確認できない場合は停止する。
 5. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
 
 投稿本文は90日、日付と Access の sub から作るハッシュ付きの着丼記録は約30日で削除する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、D1 の変更番号で別インスタンスからの更新も検知する。表示中の1端末につき最大約2,880回/日の定期確認が発生する。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
