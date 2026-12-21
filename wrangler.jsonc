@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "rokutosei",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d199b740-2a01-4fd1-933d-f75eb95f84e7",
     },
   ],
   "triggers": { "crons": ["* * * * *"] },

@@ -38,14 +38,13 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 
 ## Cloudflare Free で限定運用
 
-1. 専用ドメインは `6tousei.tomo-x.win`。先に Zero Trust → Access → Applications で Self-hosted アプリを作り、ホスト全体を対象にする。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。[Access の JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) で使う Team domain の先頭部分と Application Audience (AUD) を控える。
-2. 以下でログインし D1 を作る。既存 DB を使うなら作成を省く。設定ファイルのコピーは Git 管理外。
+1. 専用ドメインは `6tousei.tomo-x.win`。Workers & Pages → rokutosei → Access → [Protect this Worker behind Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) で **All traffic** を選ぶ。カスタムドメインも保護対象になる。Worker が未作成なら、先に公開経路のない状態で作成して保護を設定する。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。[Access の JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) で使う Team domain の先頭部分と Application Audience (AUD) を控える。
+2. 作成済みの D1 `rokutosei` を `DB` に設定済み。以下でログインし、初回のみ設定をコピーする。設定ファイルのコピーは Git 管理外。
    ```sh
    npx wrangler login
-   npx wrangler d1 create rokutosei
    cp wrangler.jsonc wrangler.local.jsonc
    ```
-3. コピー側の database_id に返された UUID、vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。wrangler.jsonc には専用ドメインの routes と ACCESS_TRUSTED_HOST を設定済み。既存のコピーを使う場合は両方を反映する。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。public/ に機密情報や API と同じパスのファイルを置かない。
+3. コピー側の vars.ACCESS_TEAM にチーム名のみ、vars.ACCESS_AUD に AUD を指定。wrangler.jsonc には専用ドメインの routes と ACCESS_TRUSTED_HOST を設定済み。既存のコピーを使う場合は database_id、routes、ACCESS_TRUSTED_HOST を同期する。workers_dev と preview_urls は false を維持。旧設定からは assets の run_worker_first と binding を削除する。LOCAL は設定しない。静的ファイルは Worker を通らず配信されるため、必ずサイト全体を Access で保護する。Access の設定が漏れると画面の HTML・JS などが直接読める。public/ に機密情報や API と同じパスのファイルを置かない。
 4. [取得元の設定](docs/sources.md) に従ってコピー側の SOURCE_MODE と必要な変数を指定。秘密値は `npx wrangler secret put FEED_TOKEN --config wrangler.local.jsonc` のように登録。外部収集のみの場合は disabled を維持する。
 5. ローカル確認後に本番 DB と Worker を反映する。
    ```sh
