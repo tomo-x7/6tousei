@@ -116,7 +116,7 @@ export async function analyzeNext(db, ai, { scheduled = false } = {}) {
   if (eligible(p)) {
     const quota = await db
       .prepare(
-        "INSERT INTO ai_budget VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used",
+        "INSERT INTO ai_budget(day, used) VALUES(?, 1) ON CONFLICT(day) DO UPDATE SET used = ai_budget.used + 1 WHERE ai_budget.used < ? RETURNING used",
       )
       .bind(
         day,

@@ -73,7 +73,7 @@ jobs:
              ORDER BY startedAt DESC LIMIT 6`,
             `SELECT account,provider,status,error,count(*) attempts FROM poll_log
              WHERE startedAt>(unixepoch()-3600)*1000 AND account IN ('menya6tousei','oyobidashi6star')
-             AND provider IN ('fx','teapawt','mirror','json','rss')
+             AND provider IN ('fx','teapawt','mirror','json','rss','ai')
              GROUP BY account,provider,status,error`
           ]) console.table((await db.prepare(sql).bind().all()).results)
           JS

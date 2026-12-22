@@ -159,13 +159,22 @@ export default {
     if (fast || (env.SOURCE_MODE !== "disabled" && minute % 5 === 0))
       await sync(env.DB, env, fetchPosts, start, scheduledAt);
     if (minute === 0) await clean(env.DB);
-    await checkpoint(env);
     const jobs = [];
     if (env.AI_ENABLED === "true")
       jobs.push(
-        analyzeNext(env.DB, env.AI, { scheduled: true }).then((state) =>
-          state === "ok" ? checkpoint(env) : null,
-        ),
+        analyzeNext(env.DB, env.AI, { scheduled: true })
+          .catch((err) => {
+            const message = String(err.message);
+            if (message.includes("ai_budget")) return "budget_error";
+            return message.includes("D1") ? "db_error" : "worker_error";
+          })
+          .then(async (state) => {
+            if (state === "ok") return checkpoint(env);
+            if (state === "done" || state === "limit") return;
+            await env.DB.prepare(
+              "INSERT INTO poll_log(startedAt,finishedAt,account,provider,status,error,newCount,retryAt,scheduledAt) VALUES(?,?,'menya6tousei','ai',NULL,?,0,0,?)",
+            ).bind(start, Date.now(), state, scheduledAt).run();
+          }),
       );
     if (
       fast &&
@@ -182,6 +191,7 @@ export default {
         ),
       );
     }
+    await checkpoint(env);
     await Promise.all(jobs);
   },
 };
