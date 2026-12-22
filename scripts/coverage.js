@@ -21,10 +21,15 @@ const start = +now - 7 * day;
 const all = [],
   limited = [];
 for (const [i, account] of accounts.entries()) {
+  const recent = await read(
+    "SELECT status,error,round((unixepoch()*1000-startedAt)/1000) AS secondsAgo FROM poll_log WHERE provider='fx' AND account=? AND startedAt>(unixepoch()-3600)*1000 ORDER BY startedAt DESC LIMIT 4",
+    account,
+  );
+  console.table(recent);
   const [rss] = await read(
     `SELECT count(*) attempts, count(CASE WHEN status=200 AND error IS NULL THEN 1 END) ok,
  count(CASE WHEN newCount>0 THEN 1 END) withInserts,
- coalesce(sum(newCount),0) inserted FROM poll_log WHERE provider='rss' AND startedAt>=? AND account=?`,
+ min(date(startedAt/1000,'unixepoch','+9 hours')) firstRssJST FROM poll_log WHERE provider='rss' AND startedAt>=? AND account=?`,
     start,
     account,
   );
@@ -58,16 +63,17 @@ for (const [i, account] of accounts.entries()) {
   const used = rows.slice(0, i ? 90 : 260);
   console.log(account, {
     ...rss,
+    inserted: Number(sources.rssInitial) + Number(sources.rssLater),
     ...sources,
     inWindow: rows.length,
-    legacyLimit: used.length,
+    used: used.length,
     archiveUsed: used.filter((p) => p.provider === "archive").length,
   });
   all.push(...rows);
   limited.push(...used);
 }
 for (const [scope, posts] of Object.entries({
-  legacy: limited,
+  dashboard: limited,
   fullWindow: all,
   withoutArchive: all.filter((p) => p.provider !== "archive"),
 })) {
@@ -76,9 +82,7 @@ for (const [scope, posts] of Object.entries({
     days.map((d, index) => ({
       scope,
       index,
-      observations: Number(d.reason.match(/観測(\d+)日/)?.[1] ?? 0),
-      starts: Number(d.reason.match(/開店は(\d+)回/)?.[1] ?? 0),
-      menuMatches: Number(d.menu?.match(/過去(\d+)回/)?.[1] ?? 0),
+      ...d.samples,
     })),
   );
 }

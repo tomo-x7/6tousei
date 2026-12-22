@@ -117,6 +117,14 @@ test('同曜日の観測が少なければ全体、蓄積後は同曜日から�
   assert.equal(many.score, 71)
   assert.equal(many.start, 1200)
   assert.equal(many.signup, 1170)
+  assert.deepEqual(many.samples, {
+    observed: 3,
+    starts: 3,
+    leads: 1,
+    menuMatches: 2,
+    menuTotal: 3,
+  })
+  assert.match(many.reason, /直近56日間.*夜の時刻が分かる3回.*1回の中央値/)
   assert.match(many.menu, /候補.*醤油らーめん/)
 })
 

@@ -50,4 +50,12 @@ test("RSSで復旧しても主経路のバックオフを維持し、再取得�
     1,
   );
   assert.equal(sqlite.prepare("select id from posts").get().id, id);
+  sqlite.exec("UPDATE poll_log SET retryAt=0");
+  await recover(db, account);
+  assert.equal(
+    sqlite
+      .prepare("SELECT newCount FROM poll_log ORDER BY id DESC LIMIT 1")
+      .get().newCount,
+    0,
+  );
 });

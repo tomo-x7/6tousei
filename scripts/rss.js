@@ -106,11 +106,12 @@ export async function recover(db, account) {
     const result = await db
       .prepare(
         `INSERT OR IGNORE INTO posts(id,account,createdAt,text,provider,firstSeenAt,initial)
- SELECT value->>'$.id',?,value->>'$.createdAt',value->>'$.text','rss',?,? FROM json_each(?)`,
+ SELECT value->>'$.id',?,value->>'$.createdAt',value->>'$.text','rss',?,? FROM json_each(?) RETURNING id`,
       )
       .bind(account, end, initial, JSON.stringify(posts))
-      .run();
-    count = result.meta?.changes ?? 0;
+      .all();
+    // D1 meta.changes also counts the changeset trigger.
+    count = result.results.length;
     const stamp = new Date(end).toISOString();
     await db
       .prepare(

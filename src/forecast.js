@@ -307,7 +307,12 @@ function popularMenu(pool) {
     if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   const [menu, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
-  return menu ? `候補：${menu}（過去${count}回）` : ''
+  return {
+    name: menu,
+    count: count ?? 0,
+    total: [...counts.values()].reduce((a, b) => a + b, 0),
+    tied: [...counts.values()].filter((n) => n === count).length,
+  }
 }
 
 // 集計・評価は規則で観測した回に限る。夜の準備だけなら確定した昼の回を残す。
@@ -444,7 +449,7 @@ export function forecast(
       )
     if (pool.length)
       reasons.push(
-        `${same ? '同曜日' : '全曜日'}の観測${pool.length}日中${open.length}日営業`,
+        `直近${t.historyDays}日間・${same ? '同曜日' : '全曜日'}の観測${pool.length}日中${open.length}日営業`,
       )
     else if (!known) reasons.push('履歴不足')
     const starts = open.filter((v) => v.start !== null)
@@ -459,6 +464,11 @@ export function forecast(
     const leads = sample
       .filter((v) => v.signup !== null && v.start >= v.signup)
       .map((v) => v.start - v.signup)
+    result.samples = {
+      observed: pool.length,
+      starts: sample.length,
+      leads: leads.length,
+    }
     const lead = leads.length ? rounded(median(leads)) : t.signupLead
     const wantsSignup = d.signup === null && d.signupStatus === 'unknown'
     if (
@@ -502,11 +512,15 @@ export function forecast(
     }
     if (result.start === null && sample.length) {
       result.start = rounded(median(sample.map((v) => v.start)))
-      reasons.push(`開店は${sample.length}回の中央値`)
+      reasons.push(
+        `開店は${preferNight ? '夜' : '朝昼'}の時刻が分かる${sample.length}回の中央値`,
+      )
     }
     if (wantsSignup && result.signup === null && result.start !== null) {
       result.signup = Math.max(0, result.start - lead)
-      reasons.push(`記帳は開店${lead}分前と推定`)
+      reasons.push(
+        `記帳は開店${lead}分前と推定（${leads.length ? leads.length + '回の中央値' : '仮値'}）`,
+      )
     }
     result.estimatedStart = d.start === null && result.start !== null
     result.estimatedSignup = d.signup === null && result.signup !== null
@@ -520,7 +534,19 @@ export function forecast(
     if (!d.menu && ai?.menu) {
       result.menu = '候補：' + ai.menu
       reasons.push('AIがメニューを推定')
-    } else if (!d.menu) result.menu = popularMenu(starts.length ? sample : open)
+    } else if (!d.menu) {
+      const { name, count, total, tied } = popularMenu(
+        starts.length ? sample : open,
+      )
+      result.samples.menuMatches = count
+      result.samples.menuTotal = total
+      if (name) {
+        result.menu = `候補：${name}（過去${count}回）`
+        reasons.push(
+          `品名が分かる${total}回から選択${tied > 1 ? '（同率のため直近を表示）' : ''}`,
+        )
+      }
+    }
     result.reason = reasons.join('。')
     return result
   })
