@@ -118,7 +118,7 @@ test('FxTwitter v2の返信込みタイムラインから本人の新しい原�
   t.mock.method(globalThis, 'fetch', async (url) => {
     assert.equal(
       url,
-      'https://api.fxtwitter.com/2/profile/menya6tousei/statuses?count=10&with_replies=1',
+      'https://api.fxtwitter.com/2/profile/id:1179402664754368512/statuses?count=10&with_replies=1',
     )
     return Response.json({
       code: 200,
@@ -214,7 +214,7 @@ test('WorkersでもFxTwitterのタイムラインと個別投稿にアプリ識�
   await assert.rejects(fetchPosts(shop, { SOURCE_MODE: 'fx' }), { status: 401 })
   await fetchStatus(shop, row.id)
   assert.deepEqual(seen, [
-    '/2/profile/' + shop + '/statuses',
+    '/2/profile/id:1179402664754368512/statuses',
     '/' + shop + '/status/' + row.id,
   ])
 })

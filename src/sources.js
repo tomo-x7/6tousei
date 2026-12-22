@@ -101,8 +101,8 @@ function fromTweet(account, tweet) {
 
 async function fxTimeline(account, knownIds) {
   const result = await read(
-    'https://api.fxtwitter.com/2/profile/' +
-      account +
+    'https://api.fxtwitter.com/2/profile/id:' +
+      authors.get(account) +
       '/statuses?count=10&with_replies=1',
     'json',
   )

@@ -5,7 +5,7 @@
 ## FxTwitter v2（推奨）
 
 - [FxTwitter の API](https://github.com/FixTweet/FxTwitter/blob/ceb34aaba325c29b710eca8f7daa99dc5dbe45ea/src/realms/api/router.ts#L51-L62) は User-Agent が空だと 401 を返す。Workers からのタイムライン・個別取得でアプリ名と公開リポジトリを明示する。修正のデプロイ後に限り、Check polling health の手動実行で retry_fx_401 を選ぶと、401 のローカル待機を解除して次の Cron で再試行できる。
-- `SOURCE_MODE=fx` で両アカウントの [タイムライン](https://api.fxtwitter.com/2/profile/menya6tousei/statuses?count=10&with_replies=1) を取得する。API キーは不要。with_replies=1 は取得を安定させるために指定する。返信、リポスト、返信先の他人の投稿を除外し、数値の著者 ID とハンドルを確認する。投稿 ID は文字列のまま重複排除。user timeline には count より多くの項目が含まれる場合もあるため新着順に最大10件を保存する。
+- `SOURCE_MODE=fx` で両アカウントの [タイムライン](https://api.fxtwitter.com/2/profile/id:1179402664754368512/statuses?count=10&with_replies=1) を取得する。ユーザー名の解決で発生する404を減らすため登録済みの数値IDを指定する。API キーは不要。with_replies=1 は取得を安定させるために指定する。返信、リポスト、返信先の他人の投稿を除外し、数値の著者 ID とハンドルを確認する。投稿 ID は文字列のまま重複排除。user timeline には count より多くの項目が含まれる場合もあるため新着順に最大10件を保存する。
 - 初回は `SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect` でローカル D1 に単発同期できる。既存の wrangler.jsonc は vars に `"SOURCE_MODE":"fx", "FX_INTERVAL_SECONDS":"30", "FX_FALLBACK":""` を指定し、triggers.crons を `["* * * * *"]` に更新する。0006_report_retention.sql まで適用してからデプロイする。
 - Workers では1分ごとの Cron 開始時と開始約30秒後に取得する。最初の処理が30秒以上かかれば2回目を省略。通常時は合計4リクエスト/分。Free の CPU 上限に達する場合は FX_INTERVAL_SECONDS を文字列の 60 にすると毎分1回になる。mirror と json は5分ごと。AI は有効時に毎分最大1件、日次上限は変わらない。
 - アカウント別に失敗回数と次回試行時刻を D1 に保存する。失敗後は1、2、4、8、15分の順に待ち、成功で解除。Retry-After が長ければそちらを優先。429 や Retry-After 指定時は予備経路でも同じサービスに問い合わせない。
