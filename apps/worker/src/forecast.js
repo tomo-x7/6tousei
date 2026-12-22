@@ -409,6 +409,7 @@ export function forecast(
     timingModel = null,
     openModel = null,
     onOpenFeatures,
+    onTimingFeatures,
   } = {},
 ) {
   const today = dayAt(+now);
@@ -612,20 +613,18 @@ export function forecast(
       result.start = ai.start;
       reasons.push("AIが開店時刻を推定");
     }
-    const estimate = predictTiming(
-      relevant,
-      {
-        day,
-        minute: i ? null : minute,
-        open: result.start,
-        signup: result.signup,
-        prep: active ? prep : null,
-        wantsSignup: wantsSignup && result.signup === null,
-        wantsMenu: !known && !d.menu && !ai?.menu,
-        menuCache,
-      },
-      timingModel,
-    );
+    const timingContext = {
+      day,
+      minute: i ? null : minute,
+      open: result.start,
+      signup: result.signup,
+      prep: active ? prep : null,
+      wantsSignup: wantsSignup && result.signup === null,
+      wantsMenu: !known && !d.menu && !ai?.menu,
+      menuCache,
+    };
+    onTimingFeatures?.(result.date, timingContext, relevant, afterMorning);
+    const estimate = predictTiming(relevant, timingContext, timingModel);
     if (estimate.start && result.start === null) {
       result.start = estimate.start.minute;
       result.samples.starts = estimate.start.n;

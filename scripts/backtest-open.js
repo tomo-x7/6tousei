@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
 import { forecast } from "../apps/worker/src/forecast.js";
 import {
   evidenceHours,
@@ -10,6 +11,7 @@ import {
   predictOpen,
 } from "../apps/worker/src/open-model.js";
 import { buildForecastData } from "./forecast-data.js";
+import { todayOpenModel } from "../apps/worker/src/tuning.js";
 
 const dayMs = 86400000;
 const hourMs = 3600000;
@@ -79,6 +81,7 @@ function snapshots(posts, byDate, from, to) {
           hour,
           horizon,
           observedAt: label.observedAt,
+          openingLabel: label.start,
           y: Number(label.open),
           source: label.openEvidence,
           context: state.context,
@@ -147,6 +150,22 @@ const score = (row, model) =>
         Math.max(1, Math.round(100 * predictOpen(row.context, model))),
       ) / 100
     : row.baseline;
+
+export function openingReplay(input, { from, to, excluded = [], labels = [] }) {
+  const data = buildForecastData(input, {
+    labels,
+    noPostCoverage: { from, to, excluded },
+  });
+  return snapshots(
+    data.posts,
+    new Map(data.days.map((day) => [day.date, day])),
+    from,
+    to,
+  ).map((row) => ({
+    ...row,
+    current: row.horizon === 0 ? score(row, todayOpenModel) : row.baseline,
+  }));
+}
 
 function metrics(rows, model) {
   const estimates = rows.map((r) => [r.y, score(r, model), r.baseline]);
@@ -301,12 +320,16 @@ function run() {
     evaluation: summary(evaluationRows, model),
   };
 }
-try {
-  console.log(JSON.stringify(run(), null, 2));
-} catch (err) {
-  // Do not print file contents or arbitrary parser exceptions to public logs.
-  console.error(
-    err instanceof SyntaxError ? "JSON形式を確認してください" : err.message,
-  );
-  process.exitCode = 1;
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  try {
+    console.log(JSON.stringify(run(), null, 2));
+  } catch (err) {
+    console.error(
+      err instanceof SyntaxError ? "JSON形式を確認してください" : err.message,
+    );
+    process.exitCode = 1;
+  }
 }

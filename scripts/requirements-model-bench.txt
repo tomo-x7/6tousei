@@ -1,0 +1,7 @@
+# Offline model comparisons. No dependency is bundled into the Worker.
+numpy==2.3.5
+scipy==1.17.0
+scikit-learn==1.8.0
+catboost==1.2.10
+lightgbm==4.6.0
+xgboost-cpu==3.2.0

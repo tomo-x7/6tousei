@@ -18,7 +18,7 @@ const initialDays = 10;
 const percentile = (sorted, probability) =>
   sorted[Math.ceil(sorted.length * probability) - 1] ?? null;
 
-function collectSessions(posts) {
+export function collectSessions(posts) {
   if (!Array.isArray(posts))
     throw Error("履歴は JSON 配列で指定してください。");
   const days = new Map();
@@ -79,7 +79,7 @@ function collectSessions(posts) {
   };
 }
 
-function fitQuantiles(sessions) {
+export function fitQuantiles(sessions) {
   const {
     maxElapsed,
     maxHorizon,
@@ -117,7 +117,7 @@ function fitQuantiles(sessions) {
   );
 }
 
-function legacyCall(first, latest, horizon, current) {
+export function legacyCall(first, latest, horizon, current) {
   const intervals = blockIndex(latest.block) - blockIndex(first.block);
   const oldPace = 21;
   const oldPrior = 3;
