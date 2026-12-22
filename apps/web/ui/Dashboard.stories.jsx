@@ -26,18 +26,32 @@ const sources = [
     account: "menya6tousei",
     success: new Date(now).toISOString(),
     provider: "fx",
+    latest: {
+      id: "1",
+      createdAt: new Date(now - 30 * 60_000).toISOString(),
+      text: "本日は18時から営業します。記帳は16時半から。濃厚中華そばをご用意しています。",
+    },
   },
   {
     account: "oyobidashi6star",
     success: new Date(now).toISOString(),
     provider: "fx",
+    latest: {
+      id: "2",
+      createdAt: new Date(now - 10 * 60_000).toISOString(),
+      text: "A枠のお客様、ご案内できます。",
+    },
   },
 ];
 
 const data = {
   days,
   sources,
-  reports: [{ date: "2026-06-11", block: "C", minute: 19 * 60 + 20 }],
+  reports: [
+    { date: "2026-06-11", block: "D", minute: 19 * 60 + 45 },
+    { date: "2026-06-11", block: "C", minute: 19 * 60 + 20 },
+    { date: "2026-06-11", block: "B", minute: 18 * 60 + 55 },
+  ],
 };
 
 export default {
