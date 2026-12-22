@@ -19,7 +19,9 @@
     "build:web": "npm run build -w @rokutosei/web",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "lint": "oxlint --deny-warnings ."
+    "lint": "oxlint --deny-warnings .",
+    "storybook": "npm run storybook -w @rokutosei/web",
+    "build:storybook": "npm run build:storybook -w @rokutosei/web"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

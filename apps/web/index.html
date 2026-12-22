@@ -6,97 +6,9 @@
     <meta name="theme-color" content="#faf8f1" />
     <link rel="icon" href="/bowl.svg" />
     <title>六等星予報 ｜ 調布</title>
-    <link rel="stylesheet" href="/style.css" />
-    <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <header>
-      <div class="bar">
-        <h1><span>✶</span> 六等星予報</h1>
-        <small>調布　/　非公式</small><button id="refresh">↻　更新</button>
-      </div>
-    </header>
-    <main>
-      <div id="notice" role="status">営業情報を確認中…</div>
-      <div id="board" hidden>
-        <section class="hero">
-          <img src="/bowl.svg" alt="" />
-          <div id="today"></div>
-        </section>
-        <div class="grid">
-          <section>
-            <h2><span>01</span>一週間の見通し</h2>
-            <div class="head line">
-              <span>営業日</span><span>見込み</span><span>記帳</span
-              ><span>開店</span>
-            </div>
-            <div id="week"></div>
-            <p class="muted">
-              当日の％は未告知時の推定営業確率です。翌日以降の点数は過去の営業傾向を示す参考値です。時刻の「頃」は推定です。
-            </p>
-          </section>
-          <section id="trip">
-            <h2><span>02</span>終電チェック</h2>
-            <label class="choice">営業日<select id="date"></select></label>
-            <div class="fields">
-              <label
-                >終電<input type="time" id="train" required value="00:15"
-              /></label>
-              <label
-                >駅まで（分）<input
-                  type="number"
-                  min="0"
-                  max="180"
-                  id="walk"
-                  value="10"
-                  required
-              /></label>
-              <label
-                >余裕（分）<input
-                  type="number"
-                  min="0"
-                  max="180"
-                  id="buffer"
-                  value="15"
-                  required
-              /></label>
-            </div>
-            <div id="result" aria-live="polite"></div>
-            <p class="muted">
-              初期設定は一例です。変更はこの端末に保存されます。0〜5時台の終電は翌日扱いです。
-            </p>
-          </section>
-        </div>
-        <section class="bottom">
-          <h2><span>03</span>みんなの着丼記録</h2>
-          <div id="reports"></div>
-          <form id="report">
-            <label>着丼した日<input type="date" name="date" required /></label
-            ><label>ブロック<select name="block" id="block"></select></label
-            ><label>着丼時刻<input name="time" type="time" required /></label
-            ><button>記録する</button>
-          </form>
-          <p class="muted">
-            過去48時間分を受付。日付は暦どおりに入力してください。同じ営業日の再投稿で自分の記録を上書きします。営業日・ブロック・着丼時刻は無期限で保存し、着丼から30日後に利用者ハッシュを削除します。
-          </p>
-        </section>
-        <section class="bottom">
-          <h2><span>04</span>公式アカウントの投稿</h2>
-          <div class="feeds" id="sources"></div>
-          <form id="status">
-            <label
-              >公式投稿を追加<input
-                name="url"
-                type="url"
-                placeholder="https://x.com/…/status/…"
-                required /></label
-            ><button>取り込む</button>
-          </form>
-        </section>
-      </div>
-    </main>
-    <footer>
-      六等星予報　 ✶　日本時間・朝6時に日付切替<br />非公式の予測です。来店前に店舗の最新案内をご確認ください。
-    </footer>
+    <div id="root"></div>
+    <script type="module" src="/ui/main.jsx"></script>
   </body>
 </html>

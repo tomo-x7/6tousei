@@ -21,7 +21,7 @@
 
 npm workspaces で以下の3つを管理する。依存関係とコマンドはルートから扱う。
 
-- `apps/web` は Vite でビルドする HTML・CSS・JavaScript。`public/` のアイコンと Cloudflare 用の `_headers` はそのまま配信する。
+- `apps/web` は Vite でビルドする React のダッシュボード。`public/` のアイコンと Cloudflare 用の `_headers` はそのまま配信する。
 - `apps/worker` は API・Cron・予測処理。Wrangler 設定、D1 マイグレーション、運用スクリプトはルートに置く。
 - `packages/train` は Web と Worker が共用する終電計算。
 
@@ -50,6 +50,10 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 
 標準は FxTwitter v2、予備は teapawt 経由の個別投稿照合。ミラーの利用条件を満たす場合は `SOURCE_MODE=mirror npm run collect`。プロキシが必要な環境では `NODE_USE_ENV_PROXY=1` を追加。ネットワーク不要の例は `test/forecast.test.js` にある。ローカル限定の認証省略は `npm run dev` だけで有効化する。開発サーバーを外部へ転送しない。
 
+## Storybook
+
+`npm run storybook` を実行し、http://127.0.0.1:6006/ でダッシュボードの表示と操作を確認できる。サンプルデータを使うため D1 や API の起動は不要。静的ビルドは `npm run build:storybook` で `dist/storybook/` に出力する。
+
 ## Cloudflare Free で限定運用
 
 1. 専用ドメインは `6tousei.tomo-x.win`。Workers & Pages → rokutosei → Access → [Protect this Worker behind Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) で **All traffic** を選ぶ。カスタムドメインも保護対象になる。Worker が未作成なら、先に公開経路のない状態で作成して保護を設定する。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。
@@ -59,7 +63,7 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
    - `CLOUDFLARE_API_TOKEN` は [Cloudflare API トークン](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)。Edit Cloudflare Workers テンプレートに D1 Edit を追加し、Workers Scripts Edit、Workers Routes Edit、Zone Read を確認する。対象は該当アカウントと tomo-x.win ゾーンに限定する。
 4. `main` への push で [Deploy rokutosei](https://github.com/tomo-x7/6tousei/actions/workflows/deploy.yml) が動く。初回設定後や復旧時は Run workflow で main を選んでもよい。依存関係のインストール、テスト、ビルドが成功し、main の先頭と一致する場合に本番 D1 の未適用マイグレーションを実行し、Worker と静的ファイルを反映する。デプロイは直列で実行する。DB 変更はデプロイ失敗時も残るため、直前の Worker と互換性を保つ。
    本番変更前に scripts/deploy-config.js が専用ドメインを照合する。対象 Worker に設定済みならドメインを再登録しない。未確認の場合は同じアカウントの親ゾーンを検索して ID を使う。どちらも確認できない場合は停止する。
-5. 未ログインでトップ、/app.js、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
+5. 未ログインでトップ、HTML が参照する /assets/ 配下の JavaScript、/api/dashboard が認証要求か拒否になること、許可したアカウントで閲覧と記録ができることを確認。1分間隔の Cron が動いた後、両アカウントの最終成功と最新投稿を照合する。外部取得が止まっても過去データは即座には消えない。ミラーの更新遅延は取得成功でも発生する。
 
 X の投稿本文・解析結果と、着丼報告の営業日・ブロック・着丼時刻は無期限で保存する。着丼時刻から30日経過後、毎時の定期処理で利用者ハッシュだけを削除する。予測履歴は90日、取得ログは30日で削除する。長期運用時は D1 の使用容量を確認する。ダッシュボードは直近の店260件・呼出90件・記録80件を上限とし、D1 の変更番号で別インスタンスからの更新も検知する。表示中の1端末につき最大約2,880回/日の定期確認が発生する。Cloudflare の CPU 超過や D1 使用量を確認し、必要なら取得を外部へ移す。既存ドメインの費用や外部の取得サービスは無料枠に含まれない。
 
