@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { timingReplay } from "./timing-replay.js";
 import { prepCandidates, prepTiming } from "./prep-timing-candidates.js";
+import { improvesTiming, timingAccuracy } from "./timing-accuracy.js";
 
 const foldAt = (date) => Date.parse(date + "T06:00:00+09:00");
 const limits = [0, 10, 20, 30, 45, 60];
@@ -64,8 +65,7 @@ function score(rows, key, options) {
     n: values.length,
     days: new Set(errors.map((r) => r.day)).size,
     changed: errors.filter((r) => r.changed).length,
-    mae: number(average(values)),
-    p90: quantile(values, 0.9),
+    ...timingAccuracy(values),
     pairedDayDelta95: dayInterval(errors),
   };
 }
@@ -80,13 +80,25 @@ function forField(rows, key, split) {
       r.observedAt <= foldAt(split),
   );
   const later = rows.filter((r) => r.at >= foldAt(split));
-  const common = { v3: null, ...prepCandidates };
+  const common = { baseline: null, ...prepCandidates };
+  const onlyFirst = (rows) =>
+    firstPerDay(
+      rows.filter(
+        (row) => row.labels[key] != null && row.baseline[key] != null,
+      ),
+    );
+  const tuneFirst = onlyFirst(tune);
+  const baseline = score(tuneFirst, key, null);
   const rank = Object.entries(common).map(([name, model]) => [
     name,
-    score(tune, key, model),
+    score(tuneFirst, key, model),
   ]);
-  rank.sort((a, b) => a[1].mae - b[1].mae);
-  const selected = rank[0][0];
+  const selected =
+    rank
+      .filter(([, metrics]) => improvesTiming(metrics, baseline))
+      .sort(
+        ([, a], [, b]) => a.mae - b.mae || b.within30 - a.within30,
+      )[0]?.[0] ?? "baseline";
   const metrics = (group) =>
     Object.fromEntries(
       Object.entries(common).map(([name, model]) => [
@@ -94,16 +106,10 @@ function forField(rows, key, split) {
         score(group, key, model),
       ]),
     );
-  const onlyFirst = (rows) => {
-    const byDay = new Map();
-    for (const row of rows)
-      if (!byDay.has(row.targetDay) && row.labels[key] != null)
-        byDay.set(row.targetDay, row);
-    return [...byDay.values()];
-  };
   return {
     selectedBeforeSplit: selected,
-    tune: Object.fromEntries(rank),
+    tune: metrics(tune),
+    tuneFirstPerDay: Object.fromEntries(rank),
     evaluation: metrics(later),
     immediateEvaluation: metrics(onlyFirst(later)),
     evaluationExplicit: metrics(
@@ -117,8 +123,12 @@ function forField(rows, key, split) {
       ].map(([a, b]) => [
         a,
         {
-          v3: score(bySplit(a, b), key, null),
+          baseline: score(bySplit(a, b), key, null),
           selected: score(bySplit(a, b), key, common[selected]),
+          firstPerDay: {
+            baseline: score(onlyFirst(bySplit(a, b)), key, null),
+            selected: score(onlyFirst(bySplit(a, b)), key, common[selected]),
+          },
         },
       ]),
     ),
@@ -206,6 +216,26 @@ try {
       {
         ...Object.fromEntries(
           fields.map((key) => [key, forField(rows, key, split)]),
+        ),
+        eveningPrep: Object.fromEntries(
+          fields.map((key) => [
+            key,
+            forField(
+              rows.filter((r) => r.prep >= 17 * 60),
+              key,
+              split,
+            ),
+          ]),
+        ),
+        eveningEarlyUpdates: Object.fromEntries(
+          fields.map((key) => [
+            key,
+            forField(
+              rows.filter((r) => r.prep >= 17 * 60 && r.time - r.prep <= 10),
+              key,
+              split,
+            ),
+          ]),
         ),
         openingWindow: openingWindow(rows, split),
       },

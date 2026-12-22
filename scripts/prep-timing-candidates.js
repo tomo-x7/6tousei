@@ -33,6 +33,14 @@ function preparationLags(history, context, key, options) {
 }
 
 function conditionalDelay(points, elapsed, options) {
+  if (options.distribution === "windowLoss") {
+    return minimizeTimingLoss(
+      points
+        .filter((p) => p.delay >= elapsed)
+        .map(({ delay, weight }) => ({ minute: delay, weight })),
+      { from: Math.ceil(elapsed / 5) * 5, to: MAX_LAG },
+    );
+  }
   if (options.distribution === "unconditional") return median(points);
   if (options.distribution === "empirical") {
     return median(points.filter((p) => p.delay >= elapsed));
@@ -53,6 +61,22 @@ function conditionalDelay(points, elapsed, options) {
 }
 
 export const prepCandidates = Object.freeze({
+  windowLoss: {
+    mode: "relative",
+    distribution: "windowLoss",
+    clockWidth: 100,
+    halfLife: 30,
+    mix: 1,
+    minDays: 2,
+  },
+  windowLossBlend: {
+    mode: "relative",
+    distribution: "windowLoss",
+    clockWidth: 100,
+    halfLife: 30,
+    mix: 0.5,
+    minDays: 2,
+  },
   clockFloor: { mode: "floor" },
   prepFixed: { mode: "fixed", openingLag: 45, signupLag: 15 },
   empirical: {
@@ -171,3 +195,4 @@ export function prepTiming(
   const signup = output.signup?.minute ?? baseline.signup;
   return start != null && signup != null && start < signup ? {} : output;
 }
+import { minimizeTimingLoss } from "./timing-accuracy.js";

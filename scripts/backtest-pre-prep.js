@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { prePrepEligible, predictPrePrep } from "./pre-prep-timing.js";
+import { improvesTiming, timingAccuracy } from "./timing-accuracy.js";
 
 const base = { halfLife: 35, weekday: 2, width: 0, minimum: 2, mix: 1 };
 const options = {
@@ -11,6 +12,8 @@ const options = {
   kernel60: { ...base, width: 60 },
   kernelBlend: { ...base, width: 60, mix: 0.5 },
   kernelStable: { ...base, width: 60, mix: 0.5, minimum: 5 },
+  windowLoss: { ...base, windowLoss: true },
+  windowLossBlend: { ...base, windowLoss: true, mix: 0.5 },
 };
 const fields = ["start", "signup"];
 const dateNum = (iso) => Date.parse(iso) / 86_400_000;
@@ -33,17 +36,17 @@ const cutoffs = [
   "2026-12-01",
   "2026-12-21",
 ];
-const measure = (data) => {
-  if (!data.length) return null;
-  const sorted = [...data].sort((a, b) => a - b);
-  return {
-    mae: data.reduce((sum, d) => sum + d, 0) / data.length,
-    p90: sorted[Math.ceil(data.length * 0.9) - 1],
-  };
+const firstPerDay = (rows) => {
+  const seen = new Set();
+  return rows.filter((row) => {
+    if (row.baseline == null || seen.has(row.day)) return false;
+    seen.add(row.day);
+    return true;
+  });
 };
 const [input] = process.argv.slice(2);
 if (!input)
-  throw Error("node scripts/backtest-pre-prep.js PRIVATE_V3_REPLAY.json");
+  throw Error("node scripts/backtest-pre-prep.js PRIVATE_TIMING_REPLAY.json");
 const data = JSON.parse(readFileSync(input, "utf8"));
 if (!data.useCallOpening)
   throw Error("Replay must be generated with timing-replay.js --pre-prep");
@@ -103,8 +106,10 @@ for (const field of fields) {
       addedCoverage: rows.filter(
         (r) => r.baseline == null && r.predictions[model] != null,
       ).length,
-      baseline: measure(comparable.map((r) => Math.abs(r.baseline - r.actual))),
-      candidate: measure(err),
+      baseline: timingAccuracy(
+        comparable.map((r) => Math.abs(r.baseline - r.actual)),
+      ),
+      candidate: timingAccuracy(err),
       changed: changed.length,
       maxRegression: err.length
         ? Math.max(
@@ -117,17 +122,19 @@ for (const field of fields) {
     };
   };
   const choose = (past) => {
-    if (new Set(past.map((r) => r.day)).size < 12) return "v3";
+    const sample = firstPerDay(past);
+    if (sample.length < 12) return "baseline";
     const variants = Object.keys(options)
-      .map((name) => [name, report(past, name)])
+      .map((name) => [name, report(sample, name)])
       .filter(
-        ([, m]) =>
-          m.changed >= 5 &&
-          m.candidate.p90 <= m.baseline.p90 &&
-          m.candidate.mae + 2 <= m.baseline.mae,
+        ([, m]) => m.changed >= 5 && improvesTiming(m.candidate, m.baseline),
       )
-      .sort(([, a], [, b]) => a.candidate.mae - b.candidate.mae);
-    return variants[0]?.[0] ?? "v3";
+      .sort(
+        ([, a], [, b]) =>
+          a.candidate.mae - b.candidate.mae ||
+          b.candidate.within30 - a.candidate.within30,
+      );
+    return variants[0]?.[0] ?? "baseline";
   };
   const split = dateNum("2026-10-01");
   const all = [...Object.keys(options), "policy"];
@@ -197,6 +204,9 @@ for (const field of fields) {
       ),
       reused: Object.fromEntries(
         all.map((name) => [name, report(reused, name)]),
+      ),
+      reusedFirstPerDay: Object.fromEntries(
+        all.map((name) => [name, report(firstPerDay(reused), name)]),
       ),
       reusedOperation: Object.fromEntries(
         all.map((name) => [

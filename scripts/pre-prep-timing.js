@@ -1,3 +1,5 @@
+import { minimizeTimingLoss } from "./timing-accuracy.js";
+
 const fields = ["start", "signup"];
 const serviceEnd = 30 * 60;
 
@@ -49,6 +51,11 @@ function conditionalTime(history, context, field, option) {
       }
       distribution.push({ minute, weight });
     }
+  }
+  if (option.windowLoss) {
+    const from = Math.ceil(context.minute / 5) * 5;
+    const minute = minimizeTimingLoss(distribution, { from, to: stop - 1 });
+    return minute == null ? null : { minute, n };
   }
   const target = distribution.reduce((sum, point) => sum + point.weight, 0) / 2;
   let accumulated = 0;
