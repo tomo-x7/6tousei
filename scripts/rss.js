@@ -40,8 +40,7 @@ export function parseFeed(account, xml) {
       !html ||
       !Number.isFinite(published) ||
       Math.abs(ms - published) >= 1000 ||
-      ms > Date.now() + minute ||
-      ms < Date.now() - 90 * 86400000
+      ms > Date.now() + minute
     )
       continue;
     const text = plain(html);

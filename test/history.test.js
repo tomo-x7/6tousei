@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   parseHistory,
   mergeHistory,
-  importRecent,
+  importPosts,
   loadRows,
 } from "../scripts/history.js";
 import { DatabaseSync } from "node:sqlite";
@@ -58,7 +58,7 @@ test("IDの精度喪失、衝突、対象外、未来日時を拒否。解析結
     [p],
   );
 });
-test("DBは直近90日を重複排除、古い投稿はローカル評価用のみ", async () => {
+test("90日より前の投稿もD1に保存し、再取り込みで重複させない", async () => {
   const sqlite = new DatabaseSync(":memory:");
   for (const f of [
     "0001_init",
@@ -82,21 +82,28 @@ test("DBは直近90日を重複排除、古い投稿はローカル評価用の�
     batch: (ops) => ops.forEach((op) => op.run()),
   };
   const rows = [p, { ...p, id: "12", createdAt: "2024-01-01T00:00:00.000Z" }];
-  const t = Date.parse(p.createdAt);
-  assert.deepEqual(await importRecent(db, rows, new Set(), t), {
+  assert.deepEqual(await importPosts(db, rows, new Set()), {
     total: 2,
-    archiveOnly: 1,
-    inserted: 1,
+    inserted: 2,
     already: 0,
   });
-  assert.deepEqual(await loadRows(db), [
-    {
-      ...p,
+  const stored = await loadRows(db);
+  assert.deepEqual(
+    stored,
+    [rows[1], p].map((post) => ({
+      ...post,
       provider: "archive",
       firstSeenAt: null,
       initial: null,
       analyzedAt: null,
+    })),
+  );
+  assert.deepEqual(
+    await importPosts(db, rows, new Set(stored.map((post) => post.id))),
+    {
+      total: 2,
+      inserted: 0,
+      already: 2,
     },
-  ]);
-  assert.equal((await importRecent(db, rows, new Set([p.id]), t)).inserted, 0);
+  );
 });

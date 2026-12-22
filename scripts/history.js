@@ -89,17 +89,13 @@ export async function loadRows(db) {
     id = results.at(-1).id;
   }
 }
-export async function importRecent(db, rows, known, now = Date.now()) {
-  const recent = rows.filter(
-    (p) => Date.parse(p.createdAt) >= now - 90 * 86400000,
-  );
-  const pending = recent.filter((p) => !known.has(p.id));
+export async function importPosts(db, rows, known) {
+  const pending = rows.filter((p) => !known.has(p.id));
   for (let i = 0; i < pending.length; i += 40)
     await db.batch(pending.slice(i, i + 40).map((p) => insert(db, p)));
   return {
     total: rows.length,
-    archiveOnly: rows.length - recent.length,
-    already: recent.length - pending.length,
+    already: rows.length - pending.length,
     inserted: pending.length,
   };
 }
@@ -142,7 +138,7 @@ async function main(args) {
   save(rows, path);
   if (!archive && files.length)
     console.log(
-      await importRecent(
+      await importPosts(
         db,
         rows.filter((p) => ids.has(p.id)),
         new Set(fromDb.map((p) => p.id)),

@@ -4,11 +4,11 @@ import { recover, parseFeed } from "../scripts/rss.js";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 const account = "menya6tousei";
-const ms = Date.now() - 60000;
+const ms = Date.now() - 120 * 86400000;
 const id = String(BigInt(ms - 1288834974657) << 22n);
 const item = `<item><title>test</title><dc:creator>@${account}</dc:creator><description><![CDATA[<p>記帳<br>
 開始 &amp; 営業</p>]]></description><pubDate>${new Date(ms).toUTCString()}</pubDate><guid isPermaLink="false">${id}</guid><link>https://teapawt.net/${account}/status/${id}</link></item>`;
-test("RSSの対象・時刻を照合し、返信と重複を除く", () => {
+test("120日前のRSS投稿も取り込み、返信と重複を除く", () => {
   assert.equal(parseFeed(account, item + item).length, 1);
   assert.equal(parseFeed(account, item)[0].text, "記帳\n開始 & 営業");
   for (const bad of ["R to @a: reply", "Pinned: test", "RT by @abc"])

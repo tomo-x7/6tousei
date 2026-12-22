@@ -185,9 +185,6 @@ export async function sync(
 export async function clean(db) {
   await db.batch([
     db
-      .prepare("DELETE FROM posts WHERE createdAt < ?")
-      .bind(new Date(Date.now() - 90 * 86400000).toISOString()),
-    db
       .prepare("DELETE FROM poll_log WHERE startedAt < ?")
       .bind(Date.now() - 30 * 86400000),
     db

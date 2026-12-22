@@ -283,6 +283,28 @@ test("予測の重複記録を避け、変更・時間経過と保存期限を�
     0,
   );
 });
+test("定期削除後も古い投稿と解析結果を保持する", async () => {
+  const { sqlite, db } = memoryDB();
+  const { clean } = await import("../src/store.js");
+  const analysis = JSON.stringify({ preparing: true });
+  sqlite
+    .prepare(
+      "INSERT INTO posts(id,account,createdAt,text,analysis) VALUES('1',?,'2020-01-01T00:00:00Z','準備中',?)",
+    )
+    .run(accounts[0], analysis);
+  sqlite.exec(
+    "INSERT INTO poll_log(startedAt,finishedAt,account,provider,newCount,retryAt) VALUES(1,2,'shop','fx',0,0)",
+  );
+  await clean(db);
+  assert.deepEqual(
+    sqlite
+      .prepare("SELECT text,analysis FROM posts")
+      .all()
+      .map((r) => [r.text, r.analysis]),
+    [["準備中", analysis]],
+  );
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM poll_log").get().n, 0);
+});
 test("閲覧がなくてもCronで週間予測を保存する", async () => {
   const { sqlite, db } = memoryDB();
   sqlite.exec("UPDATE changeset SET revision=777");

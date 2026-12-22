@@ -22,7 +22,7 @@ node scripts/report.js private/tune.json > private/tune.md
 
 2行目は、環境変数 CLOUDFLARE_ACCOUNT_ID と AI_TOKEN を設定した端末から **対象の店舗投稿本文を Workers AI へ送る**。ここでの local は保存先を示す。送信しない場合は2行目を省き、3行目の入力を private/history.json に変える。トークンをファイル共有や Git に含めない。
 
-- 指定数は1〜60。最初は少数で確認し、pending が残れば再実行する。古い順に処理し、成功分を private/ai-cache.sqlite に保存。失敗で停止しても入力の private/history.json は変更しない。private/analyzed.json には未解析分も含める。ローカル履歴は90日制限の対象外。
+- 指定数は1〜60。最初は少数で確認し、pending が残れば再実行する。古い順に処理し、成功分を private/ai-cache.sqlite に保存。失敗で停止しても入力の private/history.json は変更しない。private/analyzed.json には未解析分も含める。ローカル履歴と D1 の投稿には保存期限を設けない。
 - ローカル上限はキャッシュごとに UTC 1日60回。D1 とは別集計のため、複数端末や本番を同時利用する場合はアカウント全体の無料枠を確認する。
 - 準備判定はバージョン2から true と false を区別する。対象外の返信、別日、明示的な中止・休業などは除外し、当日分の準備判定には AI を優先する。未解析、判定省略、解析失敗では正規表現を使う。公式の時刻変更や記帳開始、休業などは引き続き優先する。旧版で解析済みの D1 投稿は必要に応じて再解析する。
 - 改善作業には private/analyzed.json（AI 不使用なら private/history.json）と、あれば [手動ラベル](backtest.md) だけを使う。後半の結果を見ずに前半で調整し、設定を固定してから未使用期間で比較する。
