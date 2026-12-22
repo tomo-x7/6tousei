@@ -68,4 +68,6 @@ if (
   route.zone_id = zone.id;
   delete route.zone_name;
 }
+// Bind remote inference only on production deploys. Local dev stays offline.
+if (config.vars.AI_ENABLED === "true") config.ai = { binding: "AI" };
 writeFileSync("wrangler.local.ci.json", JSON.stringify(config));

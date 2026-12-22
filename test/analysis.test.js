@@ -104,3 +104,43 @@ test("手元の履歴だけで解析し、否定も保存し、同じ投稿は�
   );
   cache.close();
 });
+
+test("Cronは古い履歴で新着のAI予約枠を消費しない", async () => {
+  const sql = new DatabaseSync(":memory:");
+  for (const f of ["0001_init", "0002_analysis"])
+    sql.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
+  const db = {
+    prepare(query) {
+      return {
+        bind(...args) {
+          const s = sql.prepare(query);
+          return {
+            run: () => s.run(...args),
+            all: () => ({ results: s.all(...args) }),
+          };
+        },
+      };
+    },
+  };
+  const run = () =>
+    analyzeNext(
+      db,
+      { run: async () => ({ response: { preparing: true } }) },
+      { scheduled: true },
+    );
+  const insert = (days) =>
+    sql
+      .prepare("INSERT INTO posts VALUES(?,'menya6tousei',?,'準備中',NULL)")
+      .run(String(days), new Date(Date.now() - days * 86400000).toISOString());
+  insert(90);
+  assert.equal(await run(), "done");
+  insert(2);
+  sql
+    .prepare("insert into ai_budget values(date('now'),?)")
+    .run(policy.dailyLimit - policy.liveReserve);
+  assert.equal(await run(), "limit");
+  insert(0);
+  assert.equal(await run(), "ok");
+  assert.equal(await run(), "limit");
+  sql.close();
+});

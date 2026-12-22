@@ -1,6 +1,6 @@
 # 六等星予報
 
-麺屋六等星（調布）の非公式・少人数向け予報。店舗の [営業案内](https://x.com/menya6tousei) と [呼び出し](https://x.com/oyobidashi6star) を参照する。コードは公開、運用サイトは Cloudflare Access の許可メンバー限定。ChatGPT への依存なし。標準ではルールと統計のみを使い、Workers AI による投稿解析を任意で追加できる。
+麺屋六等星（調布）の非公式・少人数向け予報。店舗の [営業案内](https://x.com/menya6tousei) と [呼び出し](https://x.com/oyobidashi6star) を参照する。コードは公開、運用サイトは Cloudflare Access の許可メンバー限定。ChatGPT への依存なし。本番ではルールと統計に Workers AI の投稿解析を併用する。
 
 - 本日と先6日の営業傾向、開店、記帳、メニュー候補。JST 06:00 に営業日が切り替わり、翌午前1時は25時と表示。週間の各行で根拠を確認できる。
 - 終電の発車時刻とホームまでの分数、余裕を端末ごとに保存。初期値の 00:15、10分、15分は入力例。ダイヤは検索しない。呼出済みの次の枠から、着丼・食事・移動を含めて試算する。
@@ -12,7 +12,7 @@
 当日の準備や仕込みから営業の見込みを補正し、過去の準備から記帳・開店までの時間差を推定に使う。営業告知を優先し、準備だけでは営業実績に数えない。
 
 1. [履歴を取り込む](docs/history.md) — 投稿 JSON、JSONL、X API v2 応答、公式投稿 URL 一覧を利用できる。D1 にある投稿だけでも `npm run history` で手元に出力できる。
-2. [Workers AI を使う場合の設定](docs/analysis.md) — 初期値は無効。準備判定は AI の肯定・否定を優先し、不明時は正規表現に戻る。運用時は解析結果を D1 に保存。手元の過去ログだけで試す場合は [ローカル解析](docs/analysis.md#ローカル履歴を解析して比較する) を参照。
+2. [Workers AI を使う場合の設定](docs/analysis.md) — 本番で有効、ローカル開発では無効。準備判定は AI の肯定・否定を優先し、不明時は正規表現に戻る。運用時は解析結果を D1 に保存。手元の過去ログだけで試す場合は [ローカル解析](docs/analysis.md#ローカル履歴を解析して比較する) を参照。
 3. [時系列検証](docs/backtest.md) — `node scripts/backtest.js private/history.json --tune-only > private/tune.json` と `node scripts/report.js private/tune.json > private/tune.md` で前半を確認。調整後に --tune-only を外し別ファイルに出力する。後半で比較し、採否と件数を記録する。
 
 旧版から更新する場合も D1 マイグレーション（0006_report_retention.sql まで）と [Cron・取得方式の設定更新](docs/sources.md) が必要。local は npm run dev、本番は下記の migrations apply を先に実行する。

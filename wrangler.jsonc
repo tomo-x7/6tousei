@@ -19,7 +19,7 @@
   ],
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
-    "AI_ENABLED": "false",
+    "AI_ENABLED": "true",
     "SOURCE_MODE": "fx",
     "FX_FALLBACK": "",
     "FX_INTERVAL_SECONDS": "30",

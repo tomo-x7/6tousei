@@ -163,7 +163,7 @@ export default {
     const jobs = [];
     if (env.AI_ENABLED === "true")
       jobs.push(
-        analyzeNext(env.DB, env.AI).then((state) =>
+        analyzeNext(env.DB, env.AI, { scheduled: true }).then((state) =>
           state === "ok" ? checkpoint(env) : null,
         ),
       );

@@ -1,8 +1,9 @@
 # Workers AI による任意の投稿解析
 
-通常はオフ。使う場合は本番用の wrangler.jsonc にトップレベルで `"ai": {"binding":"AI"}` を追加し、vars に `"AI_ENABLED":"true"` を指定する。再デプロイ前に D1 の 0002_analysis.sql まで適用する。ローカル開発で AI binding を有効にするとリモートの利用枠を消費するので注意。
+本番では wrangler.jsonc の AI_ENABLED が true の場合、scripts/deploy-config.js がデプロイ用の設定に AI バインディングを追加する。npm run dev は AI を無効にする。手元から wrangler deploy を直接実行すると AI バインディングがないため、GitHub Actions からデプロイする。
 
 - 1分ごとの Cron で新しい未処理の店舗投稿を1件ずつ確認。SOURCE_MODE が disabled でも Node や手動で入れた投稿を解析する。呼出・着丼報告・終電設定・ユーザー情報は送らない。対象は店舗の本文だけで、返信など一部の投稿、空欄、768バイト超はスキップする。
+- Cron では予測対象の56日と日付境界分の1日だけを新しい順に処理する。24時間より古い投稿の解析は当日の合計使用数が40回に達したら停止し、新着用に残り20回を確保する。これは初期の取り込みが1日60回の枠を使い切らないための暫定配分。src/analysis.js の liveReserve で調整する。管理者 CLI は予約枠も使用するため注意。
 - [Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/) に準備、開店時刻、記帳開始、品名の JSON を要求。型やキーを検証し、時刻と品名は原文と突き合わせる。AI の推定は告知確定や正解データに使わない。誤読はあり得るため元の案内も確認する。
 - 解析結果を posts.analysis に保存する。失敗は failed と記録し通常予測を続ける。再試行は原因を解消した上で対象 ID の analysis を NULL に戻す。解析を中止するには AI_ENABLED を false に戻す。既存の結果は履歴出力には残る。
 - [料金表](https://developers.cloudflare.com/workers-ai/platform/pricing/) の無料枠はアカウント全体で 10,000 Neurons/日。モデル単価は入力100万トークンあたり24,545、出力100万あたり77,273。仮に1件が入力1,500・出力128トークンなら60件で約2,803 Neurons。本文長・出力長・UTC日ごと60回を制限し、失敗も加算する。実際の消費はトークン数で変動する。Free で運用しダッシュボードで他アプリの合算使用量も確認する。Paid の課金防止を保証する機能ではない。

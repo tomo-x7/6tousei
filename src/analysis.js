@@ -1,8 +1,10 @@
+import { tuning } from "./tuning.js";
 // One model call per eligible post, shared by cron and the operator's backfill.
 export const policy = Object.freeze({
   model: "@cf/meta/llama-4-scout-17b-16e-instruct",
   version: 2,
   dailyLimit: 60,
+  liveReserve: 20,
   maxBytes: 768,
   maxTokens: 128,
 });
@@ -92,14 +94,21 @@ export async function infer(ai, p) {
   });
   return hintsFor(p.text, res.response);
 }
-export async function analyzeNext(db, ai) {
+export async function analyzeNext(db, ai, { scheduled = false } = {}) {
   if (!ai) return "off";
   const day = new Date().toISOString().slice(0, 10);
   const { results } = await db
     .prepare(
-      "SELECT id,text,account FROM posts WHERE account=? AND analysis IS NULL ORDER BY createdAt DESC LIMIT 1",
+      "SELECT id,text,account,createdAt FROM posts WHERE account=? AND analysis IS NULL AND createdAt>=? ORDER BY createdAt DESC LIMIT 1",
     )
-    .bind("menya6tousei")
+    .bind(
+      "menya6tousei",
+      scheduled
+        ? new Date(
+            Date.now() - (tuning.historyDays + 1) * 86400000,
+          ).toISOString()
+        : "",
+    )
     .all();
   const p = results[0];
   if (!p) return "done";
@@ -109,7 +118,12 @@ export async function analyzeNext(db, ai) {
       .prepare(
         "INSERT INTO ai_budget VALUES(?,1) ON CONFLICT(day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used",
       )
-      .bind(day, policy.dailyLimit)
+      .bind(
+        day,
+        scheduled && Date.parse(p.createdAt) < Date.now() - 86400000
+          ? policy.dailyLimit - policy.liveReserve
+          : policy.dailyLimit,
+      )
       .all();
     if (!quota.results.length) return "limit";
     try {
