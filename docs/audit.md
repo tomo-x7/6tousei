@@ -47,4 +47,4 @@ node -e "console.table(require('./private/audit.json').accuracy)"
 
 `forecast_log` には週間予測と当日のブロック別呼び出し・着丼予測を保存する。Cron でデータ変更を検知した時と毎時、画面用の予測を計算した時が対象。同じ変更番号・5分枠・モデルでは最初の1件だけを残す。個人の終電設定や閲覧履歴は保存しない。利用者が実際に見た値や乗車成否は復元できない。
 
-モデル名は apps/worker/src/tuning.js の modelName で決める。係数・計算方法の更新時はバージョンを上げる。v4-ai は AI 有効設定を表し、解析待ちやルールへのフォールバックも含む。v4-rules はルールのみ。
+モデル名は apps/worker/src/tuning.js の modelName で決める。係数・計算方法の更新時はバージョンを上げる。v5-ai は AI 有効設定を表し、解析待ちやルールへのフォールバックも含む。v5-rules はルールのみ。

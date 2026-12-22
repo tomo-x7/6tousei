@@ -155,6 +155,53 @@ function hintedMinute(value) {
   return minute < boundary ? minute + 1440 : minute;
 }
 
+// 日をまたぐ案内で終了日が見出しに使われることがある。
+// 当夜の記帳と、予測時点までに届いた店舗の次の訂正が揃った場合だけ補正する。
+function correctedTonight(sorted, index, current, text, range) {
+  if (
+    !range ||
+    anotherDay.test(text) ||
+    current?.status !== "open" ||
+    current.signup == null ||
+    current.signupStatus !== "started" ||
+    current.signup < t.eveningHour * 60 ||
+    current.start != null
+  )
+    return false;
+  const { ms, id } = sorted[index];
+  const day = dayAt(ms);
+  const minute = Math.floor((ms + JST - day * DAY) / 60000);
+  const start = minuteOf(range, 1);
+  const end = minuteOf(range, 1 + timeGroups);
+  const window = t.correctionWindowMinutes;
+  if (
+    start == null ||
+    end == null ||
+    end >= start ||
+    current.signup > minute ||
+    start < minute ||
+    start - minute > window
+  )
+    return false;
+  for (let i = index + 1; i < sorted.length; i++) {
+    const next = sorted[i];
+    if (next.ms - ms > window * 60000 || dayAt(next.ms) !== day) break;
+    if (next.account !== "menya6tousei" || next.id === id || !next.text)
+      continue;
+    const body = next.text.normalize("NFKC").trim();
+    if (
+      !body.startsWith("訂正") ||
+      anotherDay.test(body) ||
+      dateFor(body, next.ms) !== day
+    )
+      return false;
+    const match = body.match(hours) ?? body.match(namedStart);
+    const corrected = match && minuteOf(match, 1);
+    return corrected != null && Math.abs(corrected - start) <= window;
+  }
+  return false;
+}
+
 function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
   const days = new Map();
   const seen = new Set();
@@ -162,7 +209,10 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     .map((p) => ({ ...p, ms: Date.parse(p.createdAt) }))
     .filter((p) => p.ms <= now && dayAt(p.ms) >= oldest)
     .sort((a, b) => a.ms - b.ms);
-  for (const { account, id, text: body, ms, hints, firstSeenAt } of sorted) {
+  for (const [
+    index,
+    { account, id, text: body, ms, hints, firstSeenAt },
+  ] of sorted.entries()) {
     const shop = account === "menya6tousei";
     if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
       continue;
@@ -170,9 +220,8 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     const normalized = body.normalize("NFKC").trim();
     if (irrelevant.test(normalized)) continue;
     const text = shop ? sameDayAnnouncement(normalized) : normalized;
-    const day = dateFor(text, ms);
+    let day = dateFor(text, ms);
     if (day == null) continue;
-    const minute = Math.floor((ms + JST - day * DAY) / 60000);
     const prepOnly = prepPhrase.test(text) && negative.test(text);
     const booking =
       !prepOnly && (text.match(bookingTime) ?? text.match(bookingAfter));
@@ -188,6 +237,14 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       ? scheduleText.replace(booking[0], " ")
       : scheduleText;
     const range = shop && !prepOnly && openingText.match(hours);
+    if (
+      shop &&
+      day === dayAt(ms) + 1 &&
+      correctedTonight(sorted, index, days.get(dayAt(ms)), text, range)
+    ) {
+      day = dayAt(ms);
+    }
+    const minute = Math.floor((ms + JST - day * DAY) / 60000);
     const times = range || (shop && !prepOnly && openingText.match(namedStart));
     let start = times ? minuteOf(times, 1) : null;
     if (start !== null && start < boundary && day === dayAt(ms)) start += 1440;

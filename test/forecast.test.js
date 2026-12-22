@@ -366,3 +366,41 @@ test("今日の休業を、別の文にある翌日の話題から区別する",
   const [day] = forecast(posts, at("12-19T19:01"));
   assert.equal(day.status, "closed");
 });
+
+test("記帳後の翌日付の夜営業と当夜の訂正を同じ回にまとめる", () => {
+  const signup = post("12-22T21:33", "記帳開始です");
+  const schedule = post("12-22T22:57", "12/23\n23:15〜6:00\n醤油らーめん");
+  const correction = post("12-22T23:22", "訂正。\n\n23:30〜100食くらい");
+  const posts = [correction, schedule, signup];
+  const before = forecast(posts, at("12-22T23:20"));
+  assert.equal(before[1].start, 1395);
+  const [today, tomorrow] = forecast(posts, at("12-23T03:00"));
+  assert.equal(today.signup, 1293);
+  assert.equal(today.start, 1410);
+  assert.equal(today.menu, "醤油らーめん");
+  assert.equal(today.end, 1800);
+  assert.equal(tomorrow.status, "unknown");
+  assert.deepEqual(tomorrow.links, []);
+  const history = outcomes(posts, at("12-24T12:00"), { metadata: true });
+  assert.deepEqual(
+    history.map((d) => [d.date, d.start]),
+    [["2026-12-22", 1410]],
+  );
+  const next = post("12-23T10:00", "12/23 11:00〜14:00");
+  assert.equal(forecast([...posts, next], at("12-23T10:01"))[0].start, 660);
+});
+
+test("明示的な翌日予告や別の時間帯の案内は当夜の訂正に巻き込まない", () => {
+  for (const text of [
+    "明日 23:15〜6:00",
+    "12/23 12:00〜15:00",
+    "12/23 23:15〜6:00\n明日の営業です",
+  ]) {
+    const posts = [
+      post("12-22T21:33", "記帳開始です"),
+      post("12-22T22:57", text),
+      post("12-22T23:22", "訂正。23:30〜"),
+    ];
+    assert.equal(forecast(posts, at("12-22T23:23"))[1].status, "open");
+  }
+});
