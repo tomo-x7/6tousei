@@ -58,6 +58,7 @@ jobs:
           import {readFileSync} from 'node:fs'
           process.env.D1_ID = readFileSync('wrangler.jsonc','utf8').match(/"database_id":\s*"([a-f0-9-]+)"/)[1]
           const db = database(true)
+          await import("./scripts/coverage.js")
           for(const sql of [
             `SELECT account,round((julianday('now')-julianday(checked))*1440) checkedMinAgo,
              round((julianday('now')-julianday(success))*1440) successMinAgo,failures,
