@@ -1,6 +1,6 @@
 # Workers AI による任意の投稿解析
 
-本番では wrangler.jsonc の AI_ENABLED が true の場合、scripts/deploy-config.js がデプロイ用の設定に AI バインディングを追加する。npm run dev は AI を無効にする。手元から wrangler deploy を直接実行すると AI バインディングがないため、GitHub Actions からデプロイする。
+AI バインディングは wrangler.jsonc で宣言し、AI_ENABLED で解析を切り替える。npm run dev は --local と AI_ENABLED=false でリモート推論を無効にする。
 
 - 1分ごとの Cron で新しい未処理の店舗投稿を1件ずつ確認。SOURCE_MODE が disabled でも Node や手動で入れた投稿を解析する。呼出・着丼報告・終電設定・ユーザー情報は送らない。対象は店舗の本文だけで、返信など一部の投稿、空欄、768バイト超はスキップする。
 - Cron では予測対象の56日と日付境界分の1日だけを新しい順に処理する。24時間より古い投稿の解析は当日の合計使用数が40回に達したら停止し、新着用に残り20回を確保する。これは初期の取り込みが1日60回の枠を使い切らないための暫定配分。src/analysis.js の liveReserve で調整する。管理者 CLI は予約枠も使用するため注意。

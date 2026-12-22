@@ -58,6 +58,12 @@ jobs:
           import {readFileSync} from 'node:fs'
           process.env.D1_ID = readFileSync('wrangler.jsonc','utf8').match(/"database_id":\s*"([a-f0-9-]+)"/)[1]
           const db = database(true)
+          const settings = await fetch(
+            `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/rokutosei/settings`,
+            {headers: {Authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN}, redirect: "error"}
+          ).catch(() => null)
+          const bindings = (await settings?.json().catch(() => null))?.result?.bindings
+          console.log("AI binding", bindings?.some(b => b.type === "ai" && b.name === "AI") ?? "unknown", settings?.status)
           await import("./scripts/coverage.js")
           for(const sql of [
             `SELECT COALESCE((SELECT used FROM ai_budget WHERE day=date('now')),0) AS reservedToday,
