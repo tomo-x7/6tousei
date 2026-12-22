@@ -2,7 +2,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
 import { mergeHistory, save } from "./history.js";
-import { eligible, policy, infer } from "../apps/worker/src/analysis.js";
+import {
+  eligible,
+  policy,
+  infer,
+  contextFor,
+} from "../apps/worker/src/analysis.js";
 
 export async function analyzeArchive(rows, ai, count, cache) {
   cache.exec(
@@ -18,12 +23,29 @@ export async function analyzeArchive(rows, ai, count, cache) {
   const stats = { calls: 0, cached: 0, failed: 0, pending: 0 };
   let pause = false;
   const output = [];
+  const shop = rows
+    .filter((row) => row.account === "menya6tousei")
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const positions = new Map(shop.map((row, i) => [row, i]));
   for (const row of rows) {
     if (!eligible(row) || row.hints) {
       output.push(row);
       continue;
     }
-    const key = [row.id, row.text, policy.version];
+    const index = positions.get(row);
+    const previous = contextFor(
+      row,
+      shop.slice(index + 1, index + 1 + policy.contextCount),
+    );
+    const key = [
+      row.id,
+      JSON.stringify([
+        row.createdAt,
+        row.text,
+        previous.map((p) => [p.id, p.createdAt, p.text]),
+      ]),
+      policy.version,
+    ];
     let hints;
     const prior = read.get(...key);
     if (prior) {
@@ -36,7 +58,7 @@ export async function analyzeArchive(rows, ai, count, cache) {
     ) {
       stats.calls++;
       try {
-        hints = await infer(ai, row);
+        hints = await infer(ai, row, previous);
       } catch {
         pause = true;
         stats.failed++;

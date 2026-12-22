@@ -404,3 +404,58 @@ test("明示的な翌日予告や別の時間帯の案内は当夜の訂正に�
     assert.equal(forecast(posts, at("12-22T23:23"))[1].status, "open");
   }
 });
+
+test("夜の訂正は途中の雑談を飛ばし、時刻変更を閉店と取り違えない", () => {
+  for (const [body, start] of [
+    ["すみません、23時半に変更します", 1410],
+    ["23:15から23:30に変更", 1410],
+    ["23:15 → 23:45", 1425],
+    ["時間修正、0時から", 1440],
+    ["日付間違えました。本日です", 1395],
+  ]) {
+    const posts = [
+      post("12-22T21:33", "記帳開始です"),
+      post("12-22T22:57", "12/23 23:15〜6:00\n醤油らーめん"),
+      post("12-22T23:00", "寒いので暖かくしてどうぞ"),
+      post("12-22T23:08", body),
+    ];
+    const [today, tomorrow] = forecast(posts, at("12-23T01:20"), {
+      useAI: false,
+    });
+    assert.equal(today.start, start, body);
+    assert.equal(today.end, 1800, body);
+    assert.equal(today.menu, "醤油らーめん");
+    assert.equal(tomorrow.status, "unknown", body);
+  }
+});
+
+test("AIによる訂正の紐付けは対象IDと本文の時刻を照合し、別日の予定や記帳は除外", () => {
+  const signup = post("12-22T21:33", "記帳開始です");
+  const original = post("12-22T22:57", "12/23 23:15〜6:00");
+  const body = "やっぱり23:40でお願いします";
+  function run(
+    text = body,
+    correctsId = original.id,
+    start = "23:40",
+    useAI = true,
+  ) {
+    const change = {
+      ...post("12-22T23:01", text),
+      hints: { correctsId, start },
+    };
+    return forecast([change, original, signup], at("12-22T23:02"), { useAI });
+  }
+  assert.equal(run()[0].start, 1420);
+  assert.equal(run()[1].status, "unknown");
+  assert.equal(run(body, signup.id)[1].status, "open");
+  assert.equal(run(body, original.id, "23:50")[1].status, "open");
+  assert.equal(run(body, original.id, "23:40", false)[1].status, "open");
+  for (const text of [
+    "明日は23:40に変更",
+    "記帳は23:40に訂正",
+    "閉店は23:40に変更",
+    "23:40からに変更しますか？",
+  ]) {
+    assert.equal(run(text)[1].status, "open", text);
+  }
+});

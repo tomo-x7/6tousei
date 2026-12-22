@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import {
   hintsFor,
+  contextFor,
   analyzeNext,
   decoded,
   policy,
@@ -148,4 +149,94 @@ test("Cronは古い履歴で新着のAI予約枠を消費しない", async () =>
   assert.equal(await run(), "ok");
   assert.equal(await run(), "limit");
   sql.close();
+});
+
+test("解析には同営業日の直前の店舗投稿だけを渡し、番号を実在する投稿に対応させる", async () => {
+  const sql = new DatabaseSync(":memory:");
+  for (const f of ["0001_init", "0002_analysis"])
+    sql.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
+  const db = {
+    prepare(query) {
+      return {
+        bind(...params) {
+          const st = sql.prepare(query);
+          return {
+            run: () => st.run(...params),
+            all: () => ({ results: st.all(...params) }),
+          };
+        },
+      };
+    },
+  };
+  const insert = (id, time, text, account = "menya6tousei") =>
+    sql
+      .prepare("INSERT INTO posts VALUES(?,?,?,?,?)")
+      .run(
+        id,
+        account,
+        new Date("2026-12-22T" + time + "+09:00").toISOString(),
+        text,
+        id === "target" ? null : "{}",
+      );
+  insert("old", "18:00", "古い告知");
+  insert("signup", "21:33", "記帳開始です");
+  insert("schedule", "22:57", "12/23 23:15〜6:00 醤油らーめん");
+  insert("reply", "23:00", "@user 返信");
+  insert("call", "23:05", "Aの方どうぞ", "oyobidashi6star");
+  insert("target", "23:08", "やっぱり23:40でお願いします");
+  insert("future", "23:12", "後の投稿");
+  let input;
+  const ai = {
+    async run(_, req) {
+      input = JSON.parse(req.messages[1].content);
+      return {
+        response: {
+          corrects: "2",
+          start: "23:40",
+          menu: "醤油らーめん",
+          signup: "21:33",
+        },
+      };
+    },
+  };
+  assert.equal(await analyzeNext(db, ai), "ok");
+  assert.equal(input.target.jst, "2026-12-22T23:08");
+  assert.deepEqual(
+    input.previous.map((p) => p.text),
+    ["記帳開始です", "12/23 23:15〜6:00 醤油らーめん"],
+  );
+  assert.deepEqual(
+    decoded(sql.prepare("SELECT * FROM posts WHERE id='target'").get()).hints,
+    { start: "23:40", correctsId: "schedule" },
+  );
+  assert.deepEqual(
+    hintsFor("23:40", { start: "23:40", corrects: "9" }, [{ id: "x" }]),
+    { start: "23:40" },
+  );
+  assert.deepEqual(
+    decoded({
+      analysis: JSON.stringify({ version: 2, hints: { preparing: true } }),
+    }).hints,
+    { preparing: true },
+  );
+  sql.close();
+});
+
+test("AIの文脈は朝6時・4時間・3件の上限を守る", () => {
+  const row = (time) => ({
+    account: "menya6tousei",
+    text: "準備中",
+    createdAt: "2026-12-22T" + time + "+09:00",
+  });
+  const before = (now, times) =>
+    contextFor(row(now), times.map(row)).map((p) => p.createdAt.slice(11, 16));
+  assert.deepEqual(before("06:30", ["06:31", "06:30", "06:00", "05:59"]), [
+    "06:00",
+  ]);
+  assert.deepEqual(before("22:00", ["18:00", "17:59"]), ["18:00"]);
+  assert.deepEqual(before("22:00", ["21:00", "20:00", "19:00", "18:00"]), [
+    "19:00",
+    "20:00",
+    "21:00",
+  ]);
 });

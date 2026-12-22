@@ -155,9 +155,39 @@ function hintedMinute(value) {
   return minute < boundary ? minute + 1440 : minute;
 }
 
-// 日をまたぐ案内で終了日が見出しに使われることがある。
-// 当夜の記帳と、予測時点までに届いた店舗の次の訂正が揃った場合だけ補正する。
-function correctedTonight(sorted, index, current, text, range) {
+const clock = new RegExp(time, "g");
+const revision =
+  /訂正|修正|変更|間違(?:い|え)|ずらし|遅れ|にします|じゃなく|ではなく|→/;
+const otherSubject =
+  /記帳|きちょう|ラストオーダー|閉店|仕込|準備|提供終了|中止|休業|完売|取り消|変更なし|変更しません|[?？]/;
+
+// A single replacement time, or a clearly marked old → new pair.
+function replacement(body, start, ai) {
+  const matches = [...body.matchAll(clock)];
+  const times = matches
+    .map((m) => minuteOf(m, 1))
+    .map((m) => (m !== null && m < boundary ? m + 1440 : m));
+  if (!revision.test(body)) return ai != null && times.includes(ai) ? ai : null;
+  if (times.length === 1) return times[0];
+  if (
+    times.length === 2 &&
+    times[0] === start &&
+    /→|じゃなく|ではなく|から/.test(
+      body.slice(matches[0].index, matches[1].index),
+    )
+  )
+    return times[1];
+  const range = body.match(hours);
+  return range &&
+    minuteOf(range, 1) === times[0] &&
+    minuteOf(range, 1 + timeGroups) !== null
+    ? times[0]
+    : null;
+}
+
+// Only reconcile a conflicting date when the same evening's signup and a
+// subsequent correction are both available at prediction time.
+function correctedTonight(sorted, index, current, text, range, useAI) {
   if (
     !range ||
     anotherDay.test(text) ||
@@ -167,7 +197,7 @@ function correctedTonight(sorted, index, current, text, range) {
     current.signup < t.eveningHour * 60 ||
     current.start != null
   )
-    return false;
+    return null;
   const { ms, id } = sorted[index];
   const day = dayAt(ms);
   const minute = Math.floor((ms + JST - day * DAY) / 60000);
@@ -182,37 +212,50 @@ function correctedTonight(sorted, index, current, text, range) {
     start < minute ||
     start - minute > window
   )
-    return false;
+    return null;
   for (let i = index + 1; i < sorted.length; i++) {
     const next = sorted[i];
     if (next.ms - ms > window * 60000 || dayAt(next.ms) !== day) break;
     if (next.account !== "menya6tousei" || next.id === id || !next.text)
       continue;
     const body = next.text.normalize("NFKC").trim();
+    if (irrelevant.test(body)) continue;
     if (
-      !body.startsWith("訂正") ||
       anotherDay.test(body) ||
-      dateFor(body, next.ms) !== day
+      dateFor(body, next.ms) !== day ||
+      /おしまい|完売|営業終了|休業|臨時休|中止/.test(body)
     )
-      return false;
-    const match = body.match(hours) ?? body.match(namedStart);
-    const corrected = match && minuteOf(match, 1);
-    return corrected != null && Math.abs(corrected - start) <= window;
+      break;
+    if (otherSubject.test(body)) continue;
+    if (
+      /日付|日にち/.test(body) &&
+      /本日|今日|今夜/.test(body) &&
+      revision.test(body) &&
+      !new RegExp(time).test(body)
+    )
+      return { post: next, start };
+    const ai =
+      useAI && next.hints?.correctsId === id
+        ? hintedMinute(next.hints.start)
+        : null;
+    const corrected = replacement(body, start, ai);
+    if (corrected != null && Math.abs(corrected - start) <= window)
+      return { post: next, start: corrected };
+    if (hours.test(body) || namedStart.test(body)) break;
   }
-  return false;
+  return null;
 }
 
 function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
   const days = new Map();
+  const replacements = new Map();
   const seen = new Set();
   const sorted = posts
     .map((p) => ({ ...p, ms: Date.parse(p.createdAt) }))
     .filter((p) => p.ms <= now && dayAt(p.ms) >= oldest)
     .sort((a, b) => a.ms - b.ms);
-  for (const [
-    index,
-    { account, id, text: body, ms, hints, firstSeenAt },
-  ] of sorted.entries()) {
+  for (const [index, post] of sorted.entries()) {
+    const { account, id, text: body, ms, hints, firstSeenAt } = post;
     const shop = account === "menya6tousei";
     if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
       continue;
@@ -237,16 +280,24 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       ? scheduleText.replace(booking[0], " ")
       : scheduleText;
     const range = shop && !prepOnly && openingText.match(hours);
-    if (
-      shop &&
-      day === dayAt(ms) + 1 &&
-      correctedTonight(sorted, index, days.get(dayAt(ms)), text, range)
-    ) {
-      day = dayAt(ms);
+    if (shop && day === dayAt(ms) + 1) {
+      const correction = correctedTonight(
+        sorted,
+        index,
+        days.get(dayAt(ms)),
+        text,
+        range,
+        useAI,
+      );
+      if (correction) {
+        day = dayAt(ms);
+        // Apply the new time at the correcting post, preserving the original menu and end.
+        replacements.set(correction.post, correction.start);
+      }
     }
     const minute = Math.floor((ms + JST - day * DAY) / 60000);
     const times = range || (shop && !prepOnly && openingText.match(namedStart));
-    let start = times ? minuteOf(times, 1) : null;
+    let start = replacements.get(post) ?? (times ? minuteOf(times, 1) : null);
     if (start !== null && start < boundary && day === dayAt(ms)) start += 1440;
     const stop =
       shop &&
@@ -362,8 +413,12 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     if (start !== null || signupStatus || planned || call) d.status = "open";
     if (start !== null) {
       d.start = start;
-      if (evidence) d.startApproximate = Boolean(times[timeGroups]);
-      const end = range ? minuteOf(range, 1 + timeGroups) : null;
+      if (evidence) d.startApproximate = Boolean(times?.[timeGroups]);
+      // 「23:15から23:30に変更」の後者は閉店時刻ではない。
+      const end =
+        range && (!replacements.has(post) || minuteOf(range, 1) === start)
+          ? minuteOf(range, 1 + timeGroups)
+          : null;
       if (end !== null) d.end = end < start ? end + 1440 : end;
     }
     if (menu) d.menu = menu;
