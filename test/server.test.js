@@ -56,6 +56,7 @@ function memoryDB() {
   sqlite.exec(readFileSync("migrations/0003_poll.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0004_observations.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0005_forecasts.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0006_report_retention.sql", "utf8"));
   const db = {
     prepare(sql) {
       return {
@@ -378,4 +379,40 @@ test("401の手動復旧では429・長いRetry-After・他の失敗を変更し
       .run(accounts[0], status, start, start + 1000, until);
     assert.equal(sqlite.prepare(sql).run().changes, Number(reset));
   }
+});
+
+test("着丼から30日で利用者ハッシュだけを消し、日跨ぎ・同一枠の複数報告を保持", async (t) => {
+  const { sqlite, db } = memoryDB();
+  const { clean } = await import("../src/store.js");
+  const report = sqlite.prepare(
+    "INSERT OR REPLACE INTO reports VALUES('2026-06-01',?,'A',?)",
+  );
+  report.run("one", 1498);
+  report.run("one", 1500);
+  report.run("two", 1500);
+  report.run("three", 1501);
+  const at = Date.parse("2026-07-02T01:00:00+09:00");
+  let now = at - 1000;
+  t.mock.method(Date, "now", () => now);
+  const rows = () =>
+    sqlite
+      .prepare("SELECT date,member,block,minute FROM reports ORDER BY minute")
+      .all()
+      .map((r) => [r.date, r.member, r.block, r.minute]);
+  await clean(db);
+  assert.equal(rows().filter((r) => r[1] !== null).length, 3);
+  now = at;
+  await clean(db);
+  assert.deepEqual(rows(), [
+    ["2026-06-01", null, "A", 1500],
+    ["2026-06-01", null, "A", 1500],
+    ["2026-06-01", "three", "A", 1501],
+  ]);
+  now += 365 * 86400000;
+  await clean(db);
+  await clean(db);
+  assert.deepEqual(
+    rows(),
+    [1500, 1500, 1501].map((m) => ["2026-06-01", null, "A", m]),
+  );
 });

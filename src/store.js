@@ -190,7 +190,14 @@ export async function clean(db) {
     db
       .prepare("DELETE FROM forecast_log WHERE capturedAt<?")
       .bind(Date.now() - 90 * 86400000),
-    db.prepare("DELETE FROM reports WHERE date < date('now','-30 days')"),
+    // Minutes are relative to JST service-day midnight and can exceed 1440.
+    db
+      .prepare(
+        `UPDATE reports SET member=NULL
+        WHERE member IS NOT NULL
+        AND unixepoch(date || 'T00:00:00+09:00') + minute * 60 <= ?`,
+      )
+      .bind(Math.floor(Date.now() / 1000) - 30 * 86400),
   ]);
 }
 export function validReport(p, now = Date.now()) {
