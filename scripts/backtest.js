@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { forecast, outcomes, isPrepCandidate } from '../src/forecast.js'
-import { tuning } from '../src/tuning.js'
+import { forecast, outcomes, isPrepCandidate } from '../apps/worker/src/forecast.js'
+import { tuning } from '../apps/worker/src/tuning.js'
 
 const hours = [12, 18, 21]
 const variants = {

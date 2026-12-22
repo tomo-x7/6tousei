@@ -1,5 +1,5 @@
-import { normalize } from "../src/sources.js";
-import { accounts } from "../src/store.js";
+import { normalize } from "../apps/worker/src/sources.js";
+import { accounts } from "../apps/worker/src/store.js";
 import { database } from "./db.js";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";

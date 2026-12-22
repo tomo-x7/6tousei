@@ -1,9 +1,9 @@
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { accounts, statusURL, insert } from "../src/store.js";
-import { fetchStatus, normalize } from "../src/sources.js";
-import { decoded } from "../src/analysis.js";
+import { accounts, statusURL, insert } from "../apps/worker/src/store.js";
+import { fetchStatus, normalize } from "../apps/worker/src/sources.js";
+import { decoded } from "../apps/worker/src/analysis.js";
 import { database, close } from "./db.js";
 
 export function parseHistory(body) {

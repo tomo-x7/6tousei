@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { member } from "../src/auth.js";
-import worker from "../src/worker.js";
-import { sync, accounts, statusURL, validReport } from "../src/store.js";
+import { member } from "../apps/worker/src/auth.js";
+import worker from "../apps/worker/src/worker.js";
+import { sync, accounts, statusURL, validReport } from "../apps/worker/src/store.js";
 
 test("Worker rejects unauthenticated API requests and unmatched paths", async () => {
   for (const path of ["/unknown", "/api/dashboard", "/api/report"]) {
@@ -242,8 +242,8 @@ test("主経路の障害と予備取得の成功を分け、重複取得で初�
 });
 
 test("予測の重複記録を避け、変更・時間経過と保存期限を反映する", async () => {
-  const { saveForecast, needsForecast } = await import("../src/snapshots.js");
-  const { clean } = await import("../src/store.js");
+  const { saveForecast, needsForecast } = await import("../apps/worker/src/snapshots.js");
+  const { clean } = await import("../apps/worker/src/store.js");
   const { sqlite, db } = memoryDB();
   const now = Date.parse("2026-12-19T20:00:00+09:00");
   sqlite.exec("UPDATE changeset SET revision=7");
@@ -286,7 +286,7 @@ test("予測の重複記録を避け、変更・時間経過と保存期限を�
 });
 test("定期削除後も古い投稿と解析結果を保持する", async () => {
   const { sqlite, db } = memoryDB();
-  const { clean } = await import("../src/store.js");
+  const { clean } = await import("../apps/worker/src/store.js");
   const analysis = JSON.stringify({ preparing: true });
   sqlite
     .prepare(
@@ -383,7 +383,7 @@ test("401の手動復旧では429・長いRetry-After・他の失敗を変更し
 
 test("着丼から30日で利用者ハッシュだけを消し、日跨ぎ・同一枠の複数報告を保持", async (t) => {
   const { sqlite, db } = memoryDB();
-  const { clean } = await import("../src/store.js");
+  const { clean } = await import("../apps/worker/src/store.js");
   const report = sqlite.prepare(
     "INSERT OR REPLACE INTO reports VALUES('2026-06-01',?,'A',?)",
   );

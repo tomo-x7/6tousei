@@ -1,4 +1,4 @@
-import { blockForecast } from "../public/train.js";
+import { blockForecast } from "@rokutosei/train";
 
 // Bump when the forecast algorithm or calibration changes.
 export const modelName = (useAI) => (useAI ? "v1-ai" : "v1-rules");

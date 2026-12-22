@@ -1,4 +1,4 @@
-import { train } from "./train.js";
+import { train } from "@rokutosei/train";
 const $ = (id) => document.getElementById(id);
 const escape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");

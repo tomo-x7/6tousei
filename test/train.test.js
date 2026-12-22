@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { train } from '../public/train.js';
+import { train } from '@rokutosei/train';
 
 const day = {
   date: '2026-12-19',

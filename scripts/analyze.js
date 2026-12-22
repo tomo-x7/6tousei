@@ -1,5 +1,5 @@
 // Explicit administrator action. The --local archive has its own counter and never connects to D1.
-import { analyzeNext } from "../src/analysis.js";
+import { analyzeNext } from "../apps/worker/src/analysis.js";
 import { database } from "./db.js";
 const { CLOUDFLARE_ACCOUNT_ID: account, AI_TOKEN: token } = process.env;
 const local = process.argv[2] === "--local";

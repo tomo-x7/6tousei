@@ -1,8 +1,8 @@
 // Only counts from public shop accounts may be printed to public Actions logs.
 import { database } from "./db.js";
-import { accounts } from "../src/store.js";
-import { forecast } from "../src/forecast.js";
-import { tuning } from "../src/tuning.js";
+import { accounts } from "../apps/worker/src/store.js";
+import { forecast } from "../apps/worker/src/forecast.js";
+import { tuning } from "../apps/worker/src/tuning.js";
 const db = database(true);
 const read = async (sql, ...params) =>
   (

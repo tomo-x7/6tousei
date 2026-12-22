@@ -31,18 +31,18 @@
 `SOURCE_MODE` を `mirror` にする。[TwStalkerの利用条件](https://twstalker.com/pages/terms)には個人・非商用・一時閲覧の制限がある。利用可否が不明なら自動取得は有効にせず、許諾のある JSON フィードを使う。
 
 1. [店舗](https://twstalker.com/menya6tousei) と [呼び出し](https://twstalker.com/oyobidashi6star) のプロフィールHTMLから各アカウントの投稿IDを抽出する。HTMLを保存せず、本文は利用しない。
-2. 未取得のIDだけ [FxTwitter](https://github.com/FxEmbed/FxEmbed) の `https://api.fxtwitter.com/{account}/status/{id}` で確認する。ハンドル、数値の投稿者ID、投稿IDを照合する。ハンドル変更時は `src/sources.js` の `authors` と `src/store.js` の対象設定も確認する。
+2. 未取得のIDだけ [FxTwitter](https://github.com/FxEmbed/FxEmbed) の `https://api.fxtwitter.com/{account}/status/{id}` で確認する。ハンドル、数値の投稿者ID、投稿IDを照合する。ハンドル変更時は `apps/worker/src/sources.js` の `authors` と `apps/worker/src/store.js` の対象設定も確認する。
 3. 2026-12-20 JST 開発環境で実装を通して各10件の取得を確認した。同日の FxTwitter v2 タイムラインはハンドルで404、数値IDで500だった。ミラーは各20件の表示で、停止中に流れた過去投稿は失われうる。ミラーの更新遅延やCloudflareからの接続可否は保証されない。最終成功と最新投稿の時刻を併せて確認する。
 
 ## 差し替えとテスト
 
-`src/sources.js` の `fetchPosts(account, env, knownIds)` に取得方式を追加する。新規投稿は1回1アカウント最大10件。直近100件（fx は30件）のIDを既知とし、個別取得の失敗は次回以降も候補に残る。部分成功なら返却配列の `failedCount` を設定し、全件失敗は例外を投げる。新着なしのときは空配列を返す。ミラー方式は2アカウント合計で最大22 HTTPリクエスト、個別投稿の同時取得は最大4本。外部サービスで制限される場合はCron頻度を下げるか停止する。
+`apps/worker/src/sources.js` の `fetchPosts(account, env, knownIds)` に取得方式を追加する。新規投稿は1回1アカウント最大10件。直近100件（fx は30件）のIDを既知とし、個別取得の失敗は次回以降も候補に残る。部分成功なら返却配列の `failedCount` を設定し、全件失敗は例外を投げる。新着なしのときは空配列を返す。ミラー方式は2アカウント合計で最大22 HTTPリクエスト、個別投稿の同時取得は最大4本。外部サービスで制限される場合はCron頻度を下げるか停止する。
 
 `node --test test/sources.test.js` で外部通信なしに検証できる。許可を得た環境での疎通確認は次で行える。D1には書き込まない。
 
 ```sh
 node --input-type=module <<'JS'
-import {fetchPosts} from './src/sources.js'
+import {fetchPosts} from './apps/worker/src/sources.js'
 for (const account of ['menya6tousei', 'oyobidashi6star']) {
   const posts = await fetchPosts(account, {SOURCE_MODE: 'fx'})
   console.log(account, posts.length, posts.failedCount, posts[0]?.createdAt)

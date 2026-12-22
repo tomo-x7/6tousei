@@ -17,18 +17,32 @@
 
 旧版から更新する場合も D1 マイグレーション（0006_report_retention.sql まで）と [Cron・取得方式の設定更新](docs/sources.md) が必要。local は npm run dev、本番は下記の migrations apply を先に実行する。
 
+## 構成
+
+npm workspaces で以下の3つを管理する。依存関係とコマンドはルートから扱う。
+
+- `apps/web` は Vite でビルドする HTML・CSS・JavaScript。`public/` のアイコンと Cloudflare 用の `_headers` はそのまま配信する。
+- `apps/worker` は API・Cron・予測処理。Wrangler 設定、D1 マイグレーション、運用スクリプトはルートに置く。
+- `packages/train` は Web と Worker が共用する終電計算。
+
+`npm run build:web` でフロントだけを `apps/web/dist` に出力する。`npm run build` はその後に Worker のドライランも行う。本番は同じ Worker の Static Assets で配信する。
+
 ## ローカルで起動
 
 Node.js 24 と npm を使用。リポジトリ直下で実行する。
 
 ```sh
 npm ci
+npm run fmt:check
+npm run lint
 npm test
 npm run build
 npm run dev
 ```
 
-http://127.0.0.1:8787/ で確認。ローカルの DB は初回空。ローカル開発では Cron が自動実行されない。許可のある取得元を [取得手順](docs/sources.md) から選び、別ターミナルで以下を実行すると初期データを入れられる。表示中の画面は30秒ごとに変更を確認する。各回各アカウント10件まで。ページの更新ボタンは DB の再読込のみ。
+開発画面は http://127.0.0.1:5173/ で確認。Vite が `/api/` をローカル Worker（ポート 8787）に転送する。`npm run fmt` で oxfmt による整形、`npm run lint` で oxlint による静的解析を行う。
+
+ローカルの DB は初回空。ローカル開発では Cron が自動実行されない。許可のある取得元を [取得手順](docs/sources.md) から選び、別ターミナルで以下を実行すると初期データを入れられる。表示中の画面は30秒ごとに変更を確認する。各回各アカウント10件まで。ページの更新ボタンは DB の再読込のみ。
 
 ```sh
 SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
@@ -39,7 +53,7 @@ SOURCE_MODE=fx FX_FALLBACK=teapawt npm run collect
 ## Cloudflare Free で限定運用
 
 1. 専用ドメインは `6tousei.tomo-x.win`。Workers & Pages → rokutosei → Access → [Protect this Worker behind Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) で **All traffic** を選ぶ。カスタムドメインも保護対象になる。Worker が未作成なら、先に公開経路のない状態で作成して保護を設定する。Allow はメンバーのメールアドレスに限定。メール OTP 等を有効化し、Bypass や全員許可を設定しない。
-2. Workers Builds の Git 連携を使っている場合は自動デプロイを停止する。GitHub Actions はリポジトリの `wrangler.jsonc` を使う。D1 の `rokutosei`、専用ドメイン、[取得元](docs/sources.md)は設定済み。workers_dev と preview_urls は false を維持し、LOCAL は設定しない。public/ に秘密値を置かない。
+2. Workers Builds の Git 連携を使っている場合は自動デプロイを停止する。GitHub Actions はリポジトリの `wrangler.jsonc` を使う。D1 の `rokutosei`、専用ドメイン、[取得元](docs/sources.md)は設定済み。workers_dev と preview_urls は false を維持し、LOCAL は設定しない。`apps/web/public/` に秘密値を置かない。
 3. [GitHub Actions の Secrets](https://github.com/tomo-x7/6tousei/settings/secrets/actions) に次の2つを登録する。Access を有効にしてからトークンを登録する。
    - `CLOUDFLARE_ACCOUNT_ID` は D1 を所有する Cloudflare のアカウント ID。Actions の Variables でも可。
    - `CLOUDFLARE_API_TOKEN` は [Cloudflare API トークン](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)。Edit Cloudflare Workers テンプレートに D1 Edit を追加し、Workers Scripts Edit、Workers Routes Edit、Zone Read を確認する。対象は該当アカウントと tomo-x.win ゾーンに限定する。

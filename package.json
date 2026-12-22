@@ -1,22 +1,31 @@
 {
   "name": "rokutosei",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --local --ip 127.0.0.1 --var LOCAL:true --var AI_ENABLED:false --test-scheduled",
-    "build": "wrangler deploy --dry-run --outdir dist",
+    "dev": "npm run build:web && wrangler d1 migrations apply DB --local && concurrently -k \"npm:dev:worker\" \"npm:dev:web\"",
+    "build": "npm run build:web && wrangler deploy --dry-run --outdir dist",
     "collect": "node scripts/collect.js",
     "history": "node scripts/history.js",
     "backtest": "node scripts/backtest.js",
-    "analyze": "node scripts/analyze.js"
-  },
-  "dependencies": {
-    "jose": "^6.3.1"
+    "analyze": "node scripts/analyze.js",
+    "dev:worker": "wrangler dev --local --infer-origin-from-routes=false --ip 127.0.0.1 --var LOCAL:true --var AI_ENABLED:false --test-scheduled",
+    "dev:web": "npm run dev -w @rokutosei/web",
+    "build:web": "npm run build -w @rokutosei/web",
+    "fmt": "oxfmt --write .",
+    "fmt:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings ."
   },
   "devDependencies": {
+    "concurrently": "^10.1.0",
     "jsonc-parser": "^3.3.1",
-    "prettier": "^3.10.3",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "wrangler": "^4.176.0"
   }
 }

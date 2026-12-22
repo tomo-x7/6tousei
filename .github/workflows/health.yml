@@ -10,7 +10,7 @@ on:
     - cron: '7,27,47 * * * *'
   push:
     branches: [main]
-    paths: [.github/workflows/health.yml, src/sources.js, src/store.js, scripts/rss.js]
+    paths: [.github/workflows/health.yml, apps/worker/src/sources.js, apps/worker/src/store.js, scripts/rss.js]
 permissions:
   contents: read
 concurrency:

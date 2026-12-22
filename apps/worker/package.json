@@ -1,0 +1,9 @@
+{
+  "name": "@rokutosei/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@rokutosei/train": "*",
+    "jose": "^6.3.1"
+  }
+}

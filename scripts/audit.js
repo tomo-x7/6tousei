@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { database, close } from "./db.js";
-import { outcomes } from "../src/forecast.js";
-import { tuning } from "../src/tuning.js";
+import { outcomes } from "../apps/worker/src/forecast.js";
+import { tuning } from "../apps/worker/src/tuning.js";
 
 const DAY = 86400000;
 const midnight = (date) => Date.parse(date + "T00:00:00+09:00");

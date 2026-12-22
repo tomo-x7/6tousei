@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, mkdirSync } from "node:fs";
 import { mergeHistory, save } from "./history.js";
-import { eligible, policy, infer } from "../src/analysis.js";
+import { eligible, policy, infer } from "../apps/worker/src/analysis.js";
 
 export async function analyzeArchive(rows, ai, count, cache) {
   cache.exec(

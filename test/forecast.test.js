@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forecast, outcomes } from '../src/forecast.js'
+import { forecast, outcomes } from '../apps/worker/src/forecast.js'
 
 let id = 0
 const at = (stamp) => new Date('2026-' + stamp + '+09:00')

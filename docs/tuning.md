@@ -1,6 +1,6 @@
 # 営業予測の読み方と調整
 
-2026-12-20 JST 初版。係数は [src/tuning.js](../src/tuning.js)、抽出と集計は [src/forecast.js](../src/forecast.js)。集計は JavaScript だけで動作する。任意の AI 補助情報の扱いは後述する。店舗と呼出の投稿を古い順に反映し、同一 ID と予測時点より未来の投稿は除く。運用中は履歴が更新されるたびに再集計する。
+2026-12-20 JST 初版。係数は [apps/worker/src/tuning.js](../apps/worker/src/tuning.js)、抽出と集計は [apps/worker/src/forecast.js](../apps/worker/src/forecast.js)。集計は JavaScript だけで動作する。任意の AI 補助情報の扱いは後述する。店舗と呼出の投稿を古い順に反映し、同一 ID と予測時点より未来の投稿は除く。運用中は履歴が更新されるたびに再集計する。
 
 ## 何を数えるか
 
