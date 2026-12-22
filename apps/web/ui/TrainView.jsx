@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Clock3 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { train } from "@rokutosei/train";
 import { dateLabel, time } from "./presentation.jsx";
 
@@ -46,62 +46,57 @@ export function TrainView({ days, day, onSelectDate, reports, now }) {
   return (
     <div className="secondary-view">
       <h2 className="view-title">終電チェック</h2>
-      <div className="card">
-        <div className="view-stack">
+      <div className="view-stack">
+        <label className="field">
+          営業日
+          <select
+            value={day.date}
+            onChange={(event) => onSelectDate(event.target.value)}
+          >
+            {days.map((option) => (
+              <option key={option.date} value={option.date}>
+                {dateLabel(option.date)}　{time(option.start)}
+                {option.start != null && option.estimatedStart ? "頃" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field-grid">
           <label className="field">
-            営業日
-            <select
-              value={day.date}
-              onChange={(event) => onSelectDate(event.target.value)}
-            >
-              {days.map((option) => (
-                <option key={option.date} value={option.date}>
-                  {dateLabel(option.date)}　{time(option.start)}
-                  {option.start != null && option.estimatedStart ? "頃" : ""}
-                </option>
-              ))}
-            </select>
+            終電時刻{/^0[0-5]:/.test(settings.train) && "（翌日）"}
+            <input
+              name="train"
+              type="time"
+              required
+              value={settings.train}
+              onChange={update}
+            />
           </label>
-          <div className="field-grid">
-            <label className="field">
-              終電時刻
-              <input
-                name="train"
-                type="time"
-                required
-                value={settings.train}
-                onChange={update}
-              />
-            </label>
-            <label className="field">
-              駅まで（分）
-              <input
-                name="walk"
-                type="number"
-                min="0"
-                max="180"
-                required
-                value={settings.walk}
-                onChange={update}
-              />
-            </label>
-            <label className="field">
-              余裕（分）
-              <input
-                name="buffer"
-                type="number"
-                min="0"
-                max="180"
-                required
-                value={settings.buffer}
-                onChange={update}
-              />
-            </label>
-          </div>
+          <label className="field">
+            駅まで（分）
+            <input
+              name="walk"
+              type="number"
+              min="0"
+              max="180"
+              required
+              value={settings.walk}
+              onChange={update}
+            />
+          </label>
+          <label className="field">
+            余裕（分）
+            <input
+              name="buffer"
+              type="number"
+              min="0"
+              max="180"
+              required
+              value={settings.buffer}
+              onChange={update}
+            />
+          </label>
         </div>
-        <p className="hint">
-          設定は端末に保存されます。午前0時〜5時台の終電は翌日扱いです。
-        </p>
       </div>
       {result ? (
         <TrainResult {...result} />
@@ -116,23 +111,20 @@ export function TrainView({ days, day, onSelectDate, reports, now }) {
 
 function TrainResult({ last, note, rows }) {
   return (
-    <section className="card" aria-label="終電の試算結果">
+    <section className="ruled-section" aria-label="終電の試算結果">
       <div className="train-result" aria-live="polite">
-        <Clock3 size={22} aria-hidden="true" />
-        <div>
-          <h3>
-            {last ? (
-              <>
-                目安は <strong>{last}枠</strong> まで
-              </>
-            ) : rows.length ? (
-              "余裕を持てる枠なし"
-            ) : (
-              "試算できません"
-            )}
-          </h3>
-          <p>{note}</p>
-        </div>
+        <h3>
+          {last ? (
+            <>
+              目安は <strong>{last}枠</strong> まで
+            </>
+          ) : rows.length ? (
+            "余裕を持てる枠なし"
+          ) : (
+            "試算できません"
+          )}
+        </h3>
+        <p>{note}</p>
       </div>
       {rows.length > 0 && (
         <details className="result-details">

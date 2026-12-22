@@ -1,10 +1,4 @@
-import {
-  ArrowRight,
-  CalendarDays,
-  ChevronDown,
-  Radio,
-  TrainFront,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, Radio, TrainFront } from "lucide-react";
 import { dateLabel, ExternalLink, time, TimeValue } from "./presentation.jsx";
 
 function outlook(day) {
@@ -55,18 +49,18 @@ function Today({ day, now }) {
     <section className="today" aria-labelledby="today-heading">
       <div className="today-top">
         <div>
-          <p className="today-date">
-            <CalendarDays size={16} aria-hidden="true" /> 本日{" "}
-            {dateLabel(day.date)}
-          </p>
+          <p className="today-date">本日 {dateLabel(day.date)}</p>
           <h2 id="today-heading">{outlook(day)}</h2>
-          {Number.isFinite(day.openProbability) && (
-            <p className="probability">
-              推定営業確率 <strong>{day.openProbability}%</strong>
-            </p>
-          )}
         </div>
-        <img src="/bowl.svg" alt="" width="420" height="285" />
+        {Number.isFinite(day.openProbability) && (
+          <dl className="probability">
+            <dt>推定営業確率</dt>
+            <dd>
+              {day.openProbability}
+              <small>%</small>
+            </dd>
+          </dl>
+        )}
       </div>
       <dl className="today-metrics">
         <div>
@@ -96,8 +90,16 @@ function Today({ day, now }) {
         )}
       </dl>
       <div className="today-details">
-        <p className="today-menu">{day.menu || "メニュー未発表"}</p>
-        <Evidence day={day} />
+        {day.menu && <p className="today-menu">{day.menu}</p>}
+        {(day.reason || day.links.length > 0) && (
+          <details className="today-evidence">
+            <summary>
+              予報の根拠{" "}
+              <ChevronDown className="chevron" size={16} aria-hidden="true" />
+            </summary>
+            <Evidence day={day} />
+          </details>
+        )}
       </div>
     </section>
   );
@@ -105,7 +107,7 @@ function Today({ day, now }) {
 
 function Week({ days, onSelectDate }) {
   return (
-    <section className="card week" aria-labelledby="week-heading">
+    <section className="week" aria-labelledby="week-heading">
       <h2 id="week-heading">週間予報</h2>
       <div className="week-columns week-labels" aria-hidden="true">
         <span>営業日</span>
@@ -117,7 +119,7 @@ function Week({ days, onSelectDate }) {
         <details className="week-day" key={day.date}>
           <summary className="week-columns">
             <b>{dateLabel(day.date)}</b>
-            <span className="week-status" data-status={day.status}>
+            <span className="week-status">
               {Number.isFinite(day.openProbability)
                 ? day.openProbability + "%"
                 : day.status === "unknown" && day.score != null
@@ -133,7 +135,7 @@ function Week({ days, onSelectDate }) {
             <ChevronDown className="chevron" size={17} aria-hidden="true" />
           </summary>
           <div className="week-detail">
-            <p className="week-menu">{day.menu || "メニュー未発表"}</p>
+            {day.menu && <p className="week-menu">{day.menu}</p>}
             <Evidence day={day} />
             <button
               className="text-button"
@@ -145,55 +147,28 @@ function Week({ days, onSelectDate }) {
           </div>
         </details>
       ))}
-      <p className="hint">
-        ％は当日の推定営業確率、点数は観測した営業傾向の目安です。時刻の「頃」は推定です。
-      </p>
     </section>
   );
 }
 
-export function ForecastView({
-  days,
-  now,
-  delayed,
-  onSelectDate,
-  onOpenSources,
-}) {
+export function ForecastView({ days, now, onSelectDate, onOpenSources }) {
   return (
     <div className="forecast-grid">
       <div className="view-stack">
         <Today day={days[0]} now={now} />
         <Week days={days} onSelectDate={onSelectDate} />
       </div>
-      <aside className="forecast-sidebar">
-        <section className="card shortcut">
-          <div className="shortcut-icon">
-            <TrainFront size={22} aria-hidden="true" />
-          </div>
-          <h2>終電まで何枠？</h2>
-          <p>呼び出し予報と駅までの時間から、間に合いそうな枠を試算します。</p>
-          <button
-            className="button primary"
-            type="button"
-            onClick={() => onSelectDate(days[0].date)}
-          >
-            今日の終電を確認 <ArrowRight size={17} aria-hidden="true" />
-          </button>
-        </section>
-        <section className="card shortcut">
-          <div className="shortcut-icon">
-            <Radio size={22} aria-hidden="true" />
-          </div>
-          <h2>公式投稿</h2>
-          <p>
-            {delayed
-              ? "取得に遅れが出ているアカウントがあります。"
-              : "店舗と呼び出しアカウントの最新情報を確認できます。"}
-          </p>
-          <button className="text-button" type="button" onClick={onOpenSources}>
-            最新の投稿を見る <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </section>
+      <aside className="forecast-sidebar" aria-label="関連する画面">
+        <button type="button" onClick={() => onSelectDate(days[0].date)}>
+          <TrainFront size={20} aria-hidden="true" />
+          今日の終電を確認
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
+        <button type="button" onClick={onOpenSources}>
+          <Radio size={20} aria-hidden="true" />
+          公式投稿を見る
+          <ArrowRight size={17} aria-hidden="true" />
+        </button>
       </aside>
     </div>
   );

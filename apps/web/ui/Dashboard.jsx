@@ -63,7 +63,7 @@ export function Dashboard({
             </div>
             <div>
               <h1>六等星予報</h1>
-              <p>麺屋六等星 · 調布</p>
+              <p>調布・非公式予報</p>
             </div>
           </div>
           <nav className="app-nav" aria-label="画面メニュー">
@@ -128,7 +128,6 @@ export function Dashboard({
               <ForecastView
                 days={data.days}
                 now={now}
-                delayed={delayed.length > 0}
                 onSelectDate={selectFromForecast}
                 onOpenSources={() => navigate("sources")}
               />
@@ -158,7 +157,7 @@ export function Dashboard({
             </div>
           </>
         ) : !error ? (
-          <div className="card empty-view" role="status">
+          <div className="empty-view" role="status">
             <RefreshCw className="spinning" size={23} aria-hidden="true" />
             営業情報を確認中…
           </div>
@@ -174,12 +173,7 @@ export function Dashboard({
         )}
       </main>
       <footer className="shell app-footer">
-        <strong>六等星予報</strong>
-        <p>
-          非公式の予報です。来店前に店舗の最新案内をご確認ください。
-          <br />
-          営業日は日本時間の朝6時に切り替わります。
-        </p>
+        <p>営業日の切り替え　06:00 JST</p>
       </footer>
     </>
   );

@@ -1,4 +1,3 @@
-import { Radio } from "lucide-react";
 import { ExternalLink, stamp, staleSources } from "./presentation.jsx";
 import { SubmissionForm } from "./SubmissionForm.jsx";
 
@@ -21,18 +20,12 @@ export function SourcesView({ sources, now, onStatus }) {
           ({ account, latest, success, provider, retryAt, error }) => {
             const url = "https://x.com/" + account;
             return (
-              <article className="card feed" key={account}>
+              <article className="feed" key={account}>
                 <div className="feed-heading">
-                  <div className="feed-account">
-                    <Radio size={19} aria-hidden="true" />
-                    <ExternalLink href={url}>@{account}</ExternalLink>
-                  </div>
-                  <span
-                    className="feed-health"
-                    data-delayed={delayed.has(account)}
-                  >
-                    {delayed.has(account) ? "取得遅延" : "取得済み"}
-                  </span>
+                  <ExternalLink href={url}>@{account}</ExternalLink>
+                  {delayed.has(account) && (
+                    <strong className="feed-warning">取得遅延</strong>
+                  )}
                 </div>
                 <p className="feed-copy">
                   {latest?.text?.slice(0, 190) ||
@@ -43,7 +36,7 @@ export function SourcesView({ sources, now, onStatus }) {
                     {stamp(latest.createdAt)}の投稿
                   </ExternalLink>
                 )}
-                <p className="hint">
+                <p className="metadata">
                   最終取得 {stamp(success)}
                   {providers[provider] && " · " + providers[provider]}
                 </p>
@@ -58,8 +51,8 @@ export function SourcesView({ sources, now, onStatus }) {
           },
         )}
       </div>
-      <section className="card">
-        <h3>公式投稿を取り込む</h3>
+      <section className="ruled-section">
+        <h3>投稿を取り込む</h3>
         <SubmissionForm button="取り込む" onSubmit={onStatus}>
           <label className="field">
             投稿URL
