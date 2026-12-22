@@ -100,6 +100,7 @@ for (const [scope, posts] of Object.entries({
     useAI: false,
     openModel: todayOpenModel,
     timingModel: timingCandidate,
+    useCallOpening: true,
   });
   console.table(
     days.map((d, index) => ({

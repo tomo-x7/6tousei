@@ -21,9 +21,10 @@ function dateFor(text, ms) {
           d.getUTCMonth() === +match[1] - 1 && d.getUTCDate() === +match[2],
       )
       .map((d) => d.getTime() / DAY);
-    return candidates.sort(
+    const [closest] = candidates.sort(
       (a, b) => Math.abs(calendar - a) - Math.abs(calendar - b),
-    )[0];
+    );
+    if (closest != null) return closest;
   }
   if (/明後日/.test(text)) return calendar + 2;
   if (/明日|あした/.test(text)) return calendar + 1;
@@ -31,27 +32,32 @@ function dateFor(text, ms) {
 }
 
 const time =
-  "([0-9]{1,2})(?::([0-5][0-9])|時(?:([0-5]?[0-9])分|半)?)(?:くらい|頃|ごろ)?";
+  "(?<![0-9])(?:(午前|午後)\\s*)?([0-9]{1,2})(?::([0-5][0-9])(?![0-9])|時(?:([0-5]?[0-9])分|(半))?)(?:\\s*(くらい|頃|ごろ|前後))?";
+const timeGroups = 6;
 const hours = new RegExp(
   "(?:^|[^0-9])" +
     time +
-    "\\s*(?:[〜~-]|から|より|開店|オープン|営業開始)\\s*(?:" +
+    "\\s*(?:[〜~-]|から|より|開店|オープン|営業開始)\\s*(?:(?:翌(?:日)?\\s*)?" +
     time +
     ")?",
 );
 const bookingTime = new RegExp(
   time + "\\s*(?:から|より|[〜~])?\\s*(?:記帳|きちょう)",
 );
-const bookingAfter = new RegExp("(?:記帳開始|きちょうかいし)[: は]*" + time);
+const bookingAfter = new RegExp(
+  "(?:記帳開始|きちょうかいし)(?:予定)?[: は]*" + time,
+);
+const namedStart = new RegExp(
+  "(?:開店|オープン|営業開始)(?:予定)?[: は]*" + time,
+);
 function minuteOf(match, offset) {
-  const h = +match[offset];
-  if (!(h < 36)) return null;
+  const period = match[offset];
+  const h = +match[offset + 1];
+  if (!(h < 36) || (period && (h < 1 || h > 12))) return null;
   return (
-    h * 60 +
+    (period ? (h % 12) + (period === "午後" ? 12 : 0) : h) * 60 +
     Number(
-      match[offset + 1] ??
-        match[offset + 2] ??
-        (match[0].includes(h + "時半") ? 30 : 0),
+      match[offset + 2] ?? match[offset + 3] ?? (match[offset + 4] ? 30 : 0),
     )
   );
 }
@@ -100,6 +106,37 @@ const prepTime = new RegExp(
 
 const anotherDay = /明日|あした|明後日|昨日|先日|次回|今度|週末/;
 const irrelevant = /^(?:@|RT |昨日)|催事|出店|通販|宅麺/;
+const singleCall =
+  /(?:^|[^a-z])([a-z])\s*(?:の\s*)?(?:方|かた|ブロック)(?:\s*(?:も|は))?[\s、,:]*(?:どうぞ|お並び|お越し)/i;
+const pairedCall =
+  /(?:^|[^a-z])([a-z])\s*[〜~、,・と]\s*([a-z])\s*(?:の\s*)?(?:方|かた|ブロック)(?:\s*(?:も|は))?[\s、,:]*(?:どうぞ|お並び|お越し)/i;
+
+function calledBlocks(text) {
+  const pair = text.match(pairedCall);
+  if (pair) {
+    const first = pair[1].toUpperCase();
+    const next = pair[2].toUpperCase();
+    if (next.charCodeAt(0) - first.charCodeAt(0) === 1) return [first, next];
+  }
+  const single = text.match(singleCall);
+  return single ? [single[1].toUpperCase()] : [];
+}
+
+export function callBlocksAt(text, ms) {
+  const body = text.normalize("NFKC").trim();
+  return !irrelevant.test(body) && dateFor(body, ms) === dayAt(ms)
+    ? calledBlocks(body)
+    : [];
+}
+
+function sameDayAnnouncement(text) {
+  if (!/^(?:本日|今日|きょう|今夜)(?:は|の営業|[、 ,:]|\s)/.test(text))
+    return text;
+  const next = text.search(
+    /[。!\n]\s*(?:なお[、,]?\s*)?(?:明後日|明日|あした|昨日|先日)(?=[はの、,\s]|休|営業)/,
+  );
+  return next < 0 ? text : text.slice(0, next);
+}
 export function isPrepCandidate(text) {
   if (typeof text !== "string") return false;
   const body = text.normalize("NFKC").trim();
@@ -130,8 +167,9 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
       continue;
     seen.add(id);
-    const text = body.normalize("NFKC").trim();
-    if (irrelevant.test(text)) continue;
+    const normalized = body.normalize("NFKC").trim();
+    if (irrelevant.test(normalized)) continue;
+    const text = shop ? sameDayAnnouncement(normalized) : normalized;
     const day = dateFor(text, ms);
     if (day == null) continue;
     const minute = Math.floor((ms + JST - day * DAY) / 60000);
@@ -146,12 +184,11 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
         /(^|[\s昼朝夜])([0-2]?\d)([0-5]\d)\s*[〜~-]\s*([0-2]?\d)([0-5]\d)(?=\s|くらい|頃|$)/,
         "$1$2:$3〜$4:$5",
       );
-    const times =
-      shop &&
-      !prepOnly &&
-      (booking ? scheduleText.replace(booking[0], " ") : scheduleText).match(
-        hours,
-      );
+    const openingText = booking
+      ? scheduleText.replace(booking[0], " ")
+      : scheduleText;
+    const range = shop && !prepOnly && openingText.match(hours);
+    const times = range || (shop && !prepOnly && openingText.match(namedStart));
     let start = times ? minuteOf(times, 1) : null;
     if (start !== null && start < boundary && day === dayAt(ms)) start += 1440;
     const stop =
@@ -175,11 +212,8 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
             booking
           ? "started"
           : null;
-    const call =
-      !shop &&
-      text.match(
-        /(?:^|[^a-z])([a-z])(?:の)?(?:方|かた|ブロック)(?:も|は)?(?:どうぞ|お並び|お越し)/i,
-      );
+    const calls = !shop && day === dayAt(ms) ? calledBlocks(text) : [];
+    const call = calls.length > 0;
     const menu = shop && !prepOnly ? extractMenu(text) : "";
     const planned =
       shop && /営業します|営業予定|夜からです|お並び可能/.test(text);
@@ -188,15 +222,16 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       day === dayAt(ms) &&
       !negative.test(text) &&
       !anotherDay.test(text);
+    const aiEligible = eligible && normalized === text;
     // Resolve each post independently. A false verdict is different from a missing verdict.
     const verdict =
-      useAI && eligible && typeof hints?.preparing === "boolean"
+      useAI && aiEligible && typeof hints?.preparing === "boolean"
         ? hints.preparing
         : undefined;
     const preparing = usePrep && eligible && (verdict ?? isPrepCandidate(text));
     const ai =
       useAI &&
-      eligible &&
+      aiEligible &&
       day === dayAt(now) &&
       now - ms <= t.prepWindowMinutes * 60000 &&
       (hints?.start || hints?.signup || hints?.menu)
@@ -270,7 +305,8 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     if (start !== null || signupStatus || planned || call) d.status = "open";
     if (start !== null) {
       d.start = start;
-      const end = minuteOf(times, 4);
+      if (evidence) d.startApproximate = Boolean(times[timeGroups]);
+      const end = range ? minuteOf(range, 1 + timeGroups) : null;
       if (end !== null) d.end = end < start ? end + 1440 : end;
     }
     if (menu) d.menu = menu;
@@ -303,8 +339,10 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
         d.signup = minuteOf(booking, 1);
         if (d.signup !== null && d.signup < boundary && day === dayAt(ms))
           d.signup += 1440;
-        if (evidence)
+        if (evidence) {
           d.signupEvidence = d.signup === null ? null : "announcement";
+          d.signupApproximate = Boolean(booking[timeGroups]);
+        }
       } else if (
         signupStatus === "started" &&
         !/済|記帳中/.test(text) &&
@@ -316,7 +354,7 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
         }
     }
     if (call && minute >= 0)
-      d.calls.push({ block: call[1].toUpperCase(), minute });
+      for (const block of calls) d.calls.push({ block, minute });
   }
   return days;
 }
@@ -377,6 +415,8 @@ export function outcomes(posts, now = new Date(), { metadata = false } = {}) {
         operationAt,
         calls: d.calls,
         signupEvidence: d.signupEvidence ?? null,
+        startApproximate: d.startApproximate ?? null,
+        signupApproximate: d.signupApproximate ?? null,
       };
     });
 }
@@ -408,6 +448,7 @@ export function forecast(
     useAI = true,
     timingModel = null,
     openModel = null,
+    useCallOpening = false,
     onOpenFeatures,
     onTimingFeatures,
   } = {},
@@ -597,6 +638,12 @@ export function forecast(
     };
     const lead = leads.length ? rounded(median(leads)) : t.signupLead;
     const wantsSignup = d.signup === null && d.signupStatus === "unknown";
+    let startReason = -1;
+    const estimateStart = (when, why) => {
+      result.start = when;
+      startReason = reasons.length;
+      reasons.push(why);
+    };
     if (
       wantsSignup &&
       ai?.signup != null &&
@@ -610,9 +657,9 @@ export function forecast(
       ai?.start != null &&
       ai.start >= (result.signup ?? 0)
     ) {
-      result.start = ai.start;
-      reasons.push("AIが開店時刻を推定");
+      estimateStart(ai.start, "AIが開店時刻を推定");
     }
+    const hasDirectStart = result.start !== null;
     const timingContext = {
       day,
       minute: i ? null : minute,
@@ -626,9 +673,11 @@ export function forecast(
     onTimingFeatures?.(result.date, timingContext, relevant, afterMorning);
     const estimate = predictTiming(relevant, timingContext, timingModel);
     if (estimate.start && result.start === null) {
-      result.start = estimate.start.minute;
+      estimateStart(
+        estimate.start.minute,
+        `過去${estimate.start.n}回の条件付き分布から開店を推定`,
+      );
       result.samples.starts = estimate.start.n;
-      reasons.push(`過去${estimate.start.n}回の条件付き分布から開店を推定`);
     }
     if (
       estimate.signup &&
@@ -660,17 +709,18 @@ export function forecast(
         t.prepStartMinutes,
       );
       if (prep + delay >= (result.signup ?? 0)) {
-        result.start = prep + delay;
-        reasons.push(`準備から開店まで${delay}分（${n ? n + "回" : "仮値"}）`);
+        estimateStart(
+          prep + delay,
+          `準備から開店まで${delay}分（${n ? n + "回" : "仮値"}）`,
+        );
       }
     }
     if (result.start === null && result.signup !== null) {
-      result.start = rounded(result.signup + lead);
-      reasons.push("記帳から開店を推定");
+      estimateStart(rounded(result.signup + lead), "記帳から開店を推定");
     }
     if (result.start === null && sample.length) {
-      result.start = rounded(median(sample.map((v) => v.start)));
-      reasons.push(
+      estimateStart(
+        rounded(median(sample.map((v) => v.start))),
         `開店は${preferNight ? "夜" : "朝昼"}の時刻が分かる${sample.length}回の中央値`,
       );
     }
@@ -680,11 +730,27 @@ export function forecast(
         `記帳は開店${lead}分前と推定（${leads.length ? leads.length + "回の中央値" : "仮値"}）`,
       );
     }
+    if (!i && useCallOpening && !hasDirectStart && d.calls[0]?.block === "A") {
+      const first = d.calls[0].minute;
+      const onePass = d.calls.every(
+        (call, index) =>
+          !index ||
+          (call.block >= d.calls[index - 1].block && call.block !== "A"),
+      );
+      if (onePass && (result.signup == null || result.signup <= first)) {
+        result.start = first;
+        result.startSource = "firstCall";
+        result.samples.starts = 0;
+        reasons[startReason < 0 ? reasons.length : startReason] =
+          "A枠の呼出時刻から開店を推定";
+      }
+    }
     result.estimatedStart = d.start === null && result.start !== null;
     result.estimatedSignup = d.signup === null && result.signup !== null;
     if (
       d.start === null &&
       result.start !== null &&
+      result.startSource !== "firstCall" &&
       !i &&
       result.start < minute
     )

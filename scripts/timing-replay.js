@@ -25,7 +25,7 @@ function snapshotEligible(actual, value, context, elapsed) {
   );
 }
 
-export function timingReplay(input, labels) {
+export function timingReplay(input, labels, fixedHours = originHours) {
   const lastPost = input.reduce(
     (latest, p) => Math.max(latest, Date.parse(p.createdAt)),
     0,
@@ -57,7 +57,7 @@ export function timingReplay(input, labels) {
   };
   for (const date of targets.keys()) {
     const at = midnight(date);
-    for (const hour of originHours) addOrigin(at + hour * HOUR, "fixed");
+    for (const hour of fixedHours) addOrigin(at + hour * HOUR, "fixed");
     for (let offset = 1; offset <= 6; offset++)
       addOrigin(at - offset * DAY + 12 * HOUR, "future");
   }
@@ -165,6 +165,11 @@ export function timingReplay(input, labels) {
         open: context.open,
         signup: context.signup,
         prep: context.prep,
+        wantsSignup: context.wantsSignup,
+        sameDayShopPost: visible.some(
+          (p) =>
+            p.account === accounts[0] && serviceDate(p.ms) === serviceDate(at),
+        ),
         afterMorning: context.afterMorning,
         labels: timing,
         baseline: { start: value.start, signup: value.signup },
@@ -192,15 +197,20 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const [input, output, labels] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const [input, output, labels] = args.filter((arg) => arg !== "--hourly");
   if (!input || !output) {
     console.error(
-      "node scripts/timing-replay.js HISTORY.json PRIVATE_REPLAY.json [LABELS.json]",
+      "node scripts/timing-replay.js HISTORY.json PRIVATE_REPLAY.json [LABELS.json] [--hourly]",
     );
     process.exitCode = 1;
   } else {
     const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-    const replay = timingReplay(read(input), labels ? read(labels) : undefined);
+    const replay = timingReplay(
+      read(input),
+      labels ? read(labels) : undefined,
+      args.includes("--hourly") ? [18, 19, 20, 21, 22, 23, 24, 25] : undefined,
+    );
     writeFileSync(output, JSON.stringify(replay), { mode: 0o600 });
     console.log(
       JSON.stringify({

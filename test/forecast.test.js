@@ -321,3 +321,48 @@ test("過去の準備時刻もAIで選択し、後から来た無関係な投稿
   assert.equal(d.start, 1110);
   assert.match(d.reason, /30分（1回）/);
 });
+
+test("店の開店・記帳時刻の前置表記、午前午後とおおよその時刻を読む", () => {
+  const posts = [
+    post("12-19T18:00", "記帳開始は午後11時半頃。開店予定は午前12時半前後。"),
+  ];
+  const now = at("12-19T18:30");
+  const [day] = forecast(posts, now);
+  assert.equal(day.signup, 1410);
+  assert.equal(day.start, 1470);
+  assert.equal(day.estimatedSignup, false);
+  assert.equal(day.estimatedStart, false);
+  const [label] = outcomes(posts, now, { metadata: true });
+  assert.equal(label.signupApproximate, true);
+  assert.equal(label.startApproximate, true);
+
+  const [range] = forecast(
+    [post("12-19T19:00", "午後11時半〜翌午前2時まで営業します")],
+    at("12-19T19:01"),
+  );
+  assert.equal(range.start, 1410);
+  assert.equal(range.end, 1560);
+});
+
+test("同じ営業日の連続した二枠を同時刻に呼出し、別日の予定から呼出を作らない", () => {
+  const posts = [
+    post("12-19T23:59", "Ａ と Ｂ の方、どうぞ！", true),
+    post("12-20T00:17", "Ｃ の方 、 お並びください", true),
+    post("12-20T00:19", "明日はＤの方どうぞ", true),
+  ];
+  const [day, tomorrow] = forecast(posts, at("12-20T00:20"));
+  assert.deepEqual(day.calls, [
+    { block: "A", minute: 1439 },
+    { block: "B", minute: 1439 },
+    { block: "C", minute: 1457 },
+  ]);
+  assert.deepEqual(tomorrow.calls, []);
+});
+
+test("今日の休業を、別の文にある翌日の話題から区別する", () => {
+  const posts = [
+    post("12-19T19:00", "本日はお休みです。\n明日は営業を検討中です。"),
+  ];
+  const [day] = forecast(posts, at("12-19T19:01"));
+  assert.equal(day.status, "closed");
+});
