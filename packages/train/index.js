@@ -1,8 +1,9 @@
+import { callPace, projectCallTimes } from "./call-model.js";
+
 // 初期値の出典と見直し方法は docs/train.md を参照。
 export const trainTuning = Object.freeze({
   rolloverHour: 6,
   minutesPerBlock: 21,
-  priorIntervals: 3,
   callToBowl: 50,
   meal: 15,
   initialBlocks: 13,
@@ -18,12 +19,15 @@ function trainMinute(time) {
 }
 
 // 同じ営業回で実際に呼び出しと着丼を対応付けられる報告だけを使う。
-function estimateWait(calls, reports, date) {
+function estimateWait(calls, reports, date, current) {
   const byBlock = new Map(calls.map((c) => [c.block, c.minute]));
   const samples = reports
     .filter(
       (r) =>
-        r.date === date && byBlock.has(r.block) && Number.isInteger(r.minute),
+        r.date === date &&
+        byBlock.has(r.block) &&
+        Number.isInteger(r.minute) &&
+        r.minute <= current,
     )
     .map((r) => r.minute - byBlock.get(r.block))
     .filter((delay) => delay >= 0)
@@ -56,11 +60,14 @@ export function train(day, settings, reports = [], now = new Date()) {
     return unavailable("この営業日の終電時刻を過ぎています。");
 
   let last = null;
-  const rows = estimates.rows.map(({ block, call, bowl }) => {
+  let latestArrival = -Infinity;
+  const rows = estimates.rows.map(({ block, call, bowl, lateCall }) => {
     const arrival = bowl + trainTuning.meal + walk;
-    const safe = arrival + buffer <= deadline;
+    const lateArrival = lateCall == null ? null : arrival + lateCall - call;
+    latestArrival = Math.max(latestArrival, lateArrival ?? arrival);
+    const safe = latestArrival + buffer <= deadline;
     if (safe) last = block;
-    return { block, call, arrival, safe };
+    return { block, call, bowl, arrival, lateArrival, safe };
   });
   return { last, rows, note: estimates.note };
 }
@@ -79,7 +86,10 @@ export function blockForecast(day, reports, now) {
   return predictBlocks(day, reports, current).rows;
 }
 function predictBlocks(day, reports, current) {
-  const calls = (day.calls ?? []).slice().sort((a, b) => a.minute - b.minute);
+  const ordered = (day.calls ?? []).slice().sort((a, b) => a.minute - b.minute);
+  const calls = ordered.filter(
+    (call, i) => i === 0 || call.block !== ordered[i - 1].block,
+  );
   const latest = calls.at(-1);
   if (!latest && !Number.isInteger(day.start)) {
     return unavailable("開店時刻または呼び出しが分かると試算できます。");
@@ -92,32 +102,24 @@ function predictBlocks(day, reports, current) {
 
   const t = trainTuning;
   const next = latest ? alphabet.indexOf(latest.block) + 1 : 0;
-  const intervals = latest ? next - 1 - alphabet.indexOf(calls[0].block) : 0;
-  const elapsed = latest ? latest.minute - calls[0].minute : 0;
-  const pace =
-    intervals > 0
-      ? Math.max(
-          t.minutesPerBlock,
-          Math.ceil(
-            (t.priorIntervals * t.minutesPerBlock + elapsed) /
-              (t.priorIntervals + intervals),
-          ),
-        )
-      : t.minutesPerBlock;
-  const firstCall = Math.max(
-    current,
-    latest ? latest.minute + pace : day.start,
-  );
-  const wait = estimateWait(calls, reports, day.date);
+  const pace = latest ? callPace(calls[0], latest) : t.minutesPerBlock;
+  const wait = estimateWait(calls, reports, day.date, current);
   const limit = Number.isInteger(day.end)
     ? alphabet.length
     : Math.max(t.initialBlocks, next + 1);
+  const end = Math.min(limit, alphabet.length);
+  const projections = latest
+    ? projectCallTimes(latest, current, pace, end - next)
+    : [];
   const rows = [];
-
-  for (let i = next; i < Math.min(limit, alphabet.length); i++) {
-    const call = firstCall + (i - next) * pace;
+  for (let i = next; i < end; i++) {
+    const offset = i - next;
+    const { call, lateCall } = projections[offset] ?? {
+      call: Math.max(current, day.start) + offset * pace,
+      lateCall: null,
+    };
     if (Number.isInteger(day.end) && call >= day.end) break;
-    rows.push({ block: alphabet[i], call, bowl: call + wait });
+    rows.push({ block: alphabet[i], call, bowl: call + wait, lateCall });
   }
   if (!rows.length)
     return unavailable(
@@ -127,6 +129,9 @@ function predictBlocks(day, reports, current) {
   const signup =
     day.signupStatus === "closed" ? "記帳終了・記帳済みの方向け。" : "";
   const anchor = latest ? latest.block + "呼出後" : "開店から";
+  const quantileNote = rows.some((row) => row.lateCall != null)
+    ? "遅い側の駅着を表示できる枠は、過去データから求めた呼出の遅れを終電判定に含めます。"
+    : "呼出のばらつきは判定に含みません。";
   return {
     last: null,
     rows,
@@ -139,6 +144,8 @@ function predictBlocks(day, reports, current) {
       wait +
       "分＋食事" +
       t.meal +
-      "分で試算。枠の有無や乗車は保証されません。",
+      "分で試算。" +
+      quantileNote +
+      "枠の有無や乗車は保証されません。",
   };
 }

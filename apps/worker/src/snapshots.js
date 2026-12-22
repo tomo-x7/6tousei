@@ -1,14 +1,12 @@
 import { blockForecast } from "@rokutosei/train";
 
-// Bump when the forecast algorithm or calibration changes.
-export const modelName = (useAI) => (useAI ? "v1-ai" : "v1-rules");
-
 export async function saveForecast(db, value, model, now) {
   const days = value.days.map(
     ({
       date,
       status,
       score,
+      openProbability,
       start,
       signup,
       end,
@@ -21,6 +19,7 @@ export async function saveForecast(db, value, model, now) {
       date,
       status,
       score,
+      openProbability,
       start,
       signup,
       end,

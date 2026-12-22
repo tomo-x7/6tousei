@@ -1,9 +1,18 @@
 // Only counts from public shop accounts may be printed to public Actions logs.
 import { database } from "./db.js";
+import { remoteCoverage } from "./forecast-data.js";
 import { accounts } from "../apps/worker/src/store.js";
 import { forecast } from "../apps/worker/src/forecast.js";
-import { tuning } from "../apps/worker/src/tuning.js";
+import {
+  modelName,
+  timingCandidate,
+  todayOpenModel,
+  tuning,
+} from "../apps/worker/src/tuning.js";
 const db = database(true);
+const history = await remoteCoverage(db);
+console.table(history.posts);
+console.log("着丼報告の収録数", history.reports);
 const read = async (sql, ...params) =>
   (
     await db
@@ -14,6 +23,16 @@ const read = async (sql, ...params) =>
 const now = new Date();
 const day = 86400000,
   shift = (9 - tuning.rolloverHour) * 3600000;
+console.table(
+  await read(
+    `SELECT model,count(*) AS recentSnapshots,max(capturedAt) AS latestCapture,
+     count(CASE WHEN json_type(days,'$[0].openProbability')='integer' THEN 1 END) AS withTodayProbability
+     FROM forecast_log WHERE capturedAt>=? AND model IN (?,?) GROUP BY model`,
+    +now - day,
+    modelName(true),
+    modelName(false),
+  ),
+);
 const since = new Date(
   (Math.floor((+now + shift) / day) - tuning.historyDays) * day - shift,
 ).toISOString();
@@ -77,7 +96,11 @@ for (const [scope, posts] of Object.entries({
   fullWindow: all,
   withoutArchive: all.filter((p) => p.provider !== "archive"),
 })) {
-  const days = forecast(posts, now, { useAI: false });
+  const days = forecast(posts, now, {
+    useAI: false,
+    openModel: todayOpenModel,
+    timingModel: timingCandidate,
+  });
   console.table(
     days.map((d, index) => ({
       scope,

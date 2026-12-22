@@ -20,7 +20,9 @@ test("翌日の終電。駅着に余裕を足してちょうど間に合う枠�
   assert.deepEqual(rows[5], {
     block: "F",
     call: 1365,
+    bowl: 1415,
     arrival: 1440,
+    lateArrival: null,
     safe: true,
   });
   assert.equal(rows[6].safe, false);
@@ -48,7 +50,7 @@ test("遅れた呼出を反映。投稿の抜けはブロック差で補う", ()
   const at = new Date("2026-12-19T22:35:00+09:00");
   const { rows } = predict({ start: null, calls }, {}, [], at);
   assert.equal(rows[0].block, "D");
-  assert.equal(rows[0].call, 1381);
+  assert.equal(rows[0].call, 1378);
   assert.equal(calls[0].block, "C");
   const later = new Date("2026-12-19T23:15:00+09:00");
   assert.equal(predict({ calls }, {}, [], later).rows[0].call, 1395);
@@ -63,6 +65,7 @@ test("同日同枠の着丼報告で長い待ちを反映。短い待ちを過�
   assert.equal(calculate([bowl]), 1425);
   assert.equal(calculate([{ ...bowl, date: "2026-12-18" }]), 1405);
   assert.equal(calculate([{ ...bowl, minute: 1290 }]), 1405);
+  assert.equal(calculate([{ ...bowl, minute: 1380 }]), 1405);
   assert.equal(calculate([{ ...bowl, block: "J" }]), 1405);
 });
 
@@ -83,4 +86,21 @@ test("休業・終了・記帳解除・開店不明・複数周では推測し�
     assert.deepEqual(predict(changes).rows, []);
   assert.match(predict({ signupStatus: "closed" }).note, /記帳済み/);
   assert.equal(predict({ end: null }).rows.at(-1).block, "M");
+});
+
+test("同枠の再掲を無視し、終電の判定には呼出の遅い側を使う", () => {
+  const calls = [
+    { block: "A", minute: 1200 },
+    { block: "A", minute: 1205 },
+  ];
+  const { rows } = predict({ calls }, { train: "22:05" });
+  assert.deepEqual(rows[0], {
+    block: "B",
+    call: 1221,
+    bowl: 1271,
+    arrival: 1296,
+    lateArrival: 1318,
+    safe: false,
+  });
+  assert.equal(predict({ calls }, { train: "22:13" }).last, "B");
 });

@@ -79,6 +79,29 @@ function memoryDB() {
   };
   return { sqlite, db };
 }
+test("当日確率は両方の取得が新しい場合だけ表示し、取得が止まれば再計算する", async () => {
+  const { sqlite, db } = memoryDB();
+  const recent = new Date().toISOString();
+  const stale = new Date(Date.now() - 2 * 3600000).toISOString();
+  const setSuccess = sqlite.prepare(
+    "INSERT OR REPLACE INTO sync(account,success) VALUES (?,?)",
+  );
+  for (const account of accounts) setSuccess.run(account, recent);
+  const url = "http://localhost/api/dashboard";
+  const get = (path) =>
+    worker
+      .fetch(new Request(path), { LOCAL: "true", DB: db })
+      .then((response) => response.json());
+  const fresh = await get(url);
+  assert.equal(typeof fresh.days[0].openProbability, "number");
+  assert.ok(
+    fresh.days.slice(1).every((day) => day.openProbability === undefined),
+  );
+  setSuccess.run(accounts[1], stale);
+  const outOfDate = await get(url + "?since=" + fresh.version);
+  assert.notEqual(outOfDate.version, fresh.version);
+  assert.equal(outOfDate.days[0].openProbability, undefined);
+});
 test("D1 sync is idempotent, keeping history and last success on failure", async () => {
   const { sqlite, db } = memoryDB();
   for (let i = 0; i < 2; i++)
@@ -278,6 +301,7 @@ test("予測の重複記録を避け、変更・時間経過と保存期限を�
     block: "A",
     call: 1260,
     bowl: 1310,
+    lateCall: null,
   });
   assert.equal(await needsForecast(db, model, now), false);
   assert.equal(await needsForecast(db, model, now + 3600000), true);

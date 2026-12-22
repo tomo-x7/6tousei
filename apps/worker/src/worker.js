@@ -1,4 +1,4 @@
-import { saveForecast, needsForecast, modelName } from "./snapshots.js";
+import { saveForecast, needsForecast } from "./snapshots.js";
 import { analyzeNext, decoded } from "./analysis.js";
 import { member } from "./auth.js";
 import {
@@ -11,6 +11,12 @@ import {
 } from "./store.js";
 import { fetchPosts, fetchStatus } from "./sources.js";
 import { forecast } from "./forecast.js";
+import {
+  maxOpenFeedAgeMinutes,
+  modelName,
+  timingCandidate,
+  todayOpenModel,
+} from "./tuning.js";
 
 const json = (value, status = 200) =>
   Response.json(value, {
@@ -29,9 +35,24 @@ async function dashboard(db, useAI, since) {
     db.prepare("SELECT revision FROM changeset WHERE id=1"),
     db.prepare("SELECT * FROM sync"),
   ]);
+  const feedsCurrent = accounts.every((account) => {
+    const lastSuccess = Date.parse(
+      health.find((row) => row.account === account)?.success,
+    );
+    return (
+      Number.isFinite(lastSuccess) &&
+      now - lastSuccess <= maxOpenFeedAgeMinutes * 60000
+    );
+  });
   // Refresh time-dependent estimates every five minutes, immediately on data changes.
   const version =
-    revision + "-" + Math.floor(now / 300000) + "-" + modelName(useAI);
+    revision +
+    "-" +
+    Math.floor(now / 300000) +
+    "-" +
+    Number(feedsCurrent) +
+    "-" +
+    modelName(useAI);
   if (since === version) return { version, health };
   if (cached?.version === version && now - cached.at < 60000)
     return {
@@ -62,7 +83,11 @@ async function dashboard(db, useAI, since) {
   }));
   const value = {
     version,
-    days: forecast([...storePosts, ...calls], new Date(now), { useAI }),
+    days: forecast([...storePosts, ...calls], new Date(now), {
+      useAI,
+      openModel: feedsCurrent ? todayOpenModel : null,
+      timingModel: timingCandidate,
+    }),
     sources,
     reports,
   };

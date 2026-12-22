@@ -46,3 +46,23 @@ node -e "console.table(require('./private/report.json').summary.holdout[21].star
 ## 比較表の作成
 
 `node scripts/report.js private/report.json > private/report.md` で日本語の比較表を生成する。調整時は入力と出力を tune.json、tune.md に変更する。入力履歴、正解ファイル、使用したコミット、集計結果を検証ごとに手元で保管する。予測側の入力は投稿時刻基準で、その時点で運用 DB に取り込まれていたかまでは再現しない。大量履歴ではダッシュボードの読込件数上限との差も生じ得る。
+
+## v2 の再検証
+
+添付履歴や本番 D1 のエクスポートを `private/` に保存する。次の営業確率スクリプトは日別明細や投稿を出力しない。比較期間は両アカウントが収録されていることを確認する。取得漏れが確認された日は `--exclude YYYY-MM-DD` を繰り返し指定する。日単位の実績を別に収集した場合は `--labels private/labels.json` を渡せる。
+
+```sh
+# 観測元・ラベルの確認
+node scripts/forecast-data.js private/history.json
+# 係数の候補比較。最終評価期間の指標は出ない
+node scripts/backtest-open.js private/history.json \
+  --from 2026-06-06 --validation 2026-08-15 --holdout 2026-10-01 --to 2026-12-20
+# 候補を固定して最終評価
+node scripts/backtest-open.js private/history.json \
+  --from 2026-06-06 --validation 2026-08-15 --holdout 2026-10-01 --to 2026-12-20 \
+  --model events-1-shrink
+```
+
+営業確率は店舗260件・呼出90件の本番と同じ上限を再現する。今日の評価は6、12、18、21、24、27時、1〜6日先は発行日の正午。取得・解析時刻が記録されていればそれを使う。営業日が終わり、根拠となる投稿が利用可能になった後にだけ、実績を学習へ加える。指定した境界より前に発行された予測は後半の採点からも外す。最終集計の `model.evidence` が日内更新の係数で、本番は `apps/worker/src/tuning.js` の `todayOpenModel` に保持する。最終評価で見た期間を次回の調整に使う場合は、さらに後ろに未使用の期間を取る。
+
+開店・記帳・メニューの手順は [時刻・メニューの評価](timing.md)、呼出・終電は [ブロック・着丼・終電の試算](train.md)。

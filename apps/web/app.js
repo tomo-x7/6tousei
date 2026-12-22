@@ -72,6 +72,9 @@ function render() {
     "</div><h3>" +
     label(d) +
     "</h3>" +
+    (Number.isFinite(d.openProbability)
+      ? '<p class="muted">本日の推定営業確率 ' + d.openProbability + "%</p>"
+      : "") +
     '<div class="hours"><div>' +
     signup(d) +
     "<b>" +
@@ -99,9 +102,11 @@ function render() {
         '<details><summary class="line"><b>' +
         dateLabel(d.date) +
         "</b><span>" +
-        (d.status === "unknown" && d.score != null
-          ? d.score + "点"
-          : label(d)) +
+        (Number.isFinite(d.openProbability)
+          ? d.openProbability + "%"
+          : d.status === "unknown" && d.score != null
+            ? d.score + "点"
+            : label(d)) +
         "</span><span>" +
         value(d, "signup") +
         "</span><span>" +
@@ -206,7 +211,7 @@ function calculate() {
     escape(note) +
     "</p>" +
     (rows.length
-      ? "<details><summary>枠ごとの時刻を見る</summary><table><thead><tr><th>枠</th><th>呼出予測</th><th>駅着予測</th><th>余裕込み</th></tr></thead><tbody>" +
+      ? "<details><summary>枠ごとの時刻を見る</summary><table><thead><tr><th>枠</th><th>呼出</th><th>着丼</th><th>駅着</th><th>遅い側の駅着</th><th>終電目安</th></tr></thead><tbody>" +
         rows
           .map(
             (r) =>
@@ -215,7 +220,11 @@ function calculate() {
               "</td><td>" +
               time(r.call) +
               "</td><td>" +
+              time(r.bowl) +
+              "</td><td>" +
               time(r.arrival) +
+              "</td><td>" +
+              time(r.lateArrival) +
               "</td><td>" +
               (r.safe ? "○" : "×") +
               "</td></tr>",

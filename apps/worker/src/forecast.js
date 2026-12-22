@@ -1,4 +1,6 @@
 import { tuning as t } from "./tuning.js";
+import { predictOpen } from "./open-model.js";
+import { predictTiming } from "./timing-model.js";
 
 const DAY = 86400000;
 const JST = 9 * 3600000;
@@ -116,14 +118,14 @@ function hintedMinute(value) {
   return minute < boundary ? minute + 1440 : minute;
 }
 
-function observations(posts, now, { usePrep, useAI, oldest }) {
+function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
   const days = new Map();
   const seen = new Set();
   const sorted = posts
     .map((p) => ({ ...p, ms: Date.parse(p.createdAt) }))
     .filter((p) => p.ms <= now && dayAt(p.ms) >= oldest)
     .sort((a, b) => a.ms - b.ms);
-  for (const { account, id, text: body, ms, hints } of sorted) {
+  for (const { account, id, text: body, ms, hints, firstSeenAt } of sorted) {
     const shop = account === "menya6tousei";
     if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
       continue;
@@ -215,6 +217,23 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       start !== null
     ))
       continue;
+    if (evidence) {
+      let record = evidence.get(day);
+      if (!record) {
+        record = { lastPostAt: ms, announcementAt: null, operationAt: null };
+        evidence.set(day, record);
+      }
+      record.lastPostAt = Math.max(record.lastPostAt, ms, firstSeenAt ?? ms);
+      if (stop || ended || planned || signupStatus || call || start !== null)
+        record.announcementAt ??= ms;
+      if (
+        minute >= 0 &&
+        (ended ||
+          call ||
+          (shop && /記帳(?:を)?開始しました|記帳済|記帳中/.test(text)))
+      )
+        record.operationAt ??= ms;
+    }
     const prev = days.get(day);
     const fresh =
       planned || start !== null || signupStatus === "started" || preparing;
@@ -284,12 +303,17 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
         d.signup = minuteOf(booking, 1);
         if (d.signup !== null && d.signup < boundary && day === dayAt(ms))
           d.signup += 1440;
+        if (evidence)
+          d.signupEvidence = d.signup === null ? null : "announcement";
       } else if (
         signupStatus === "started" &&
         !/済|記帳中/.test(text) &&
         minute >= 0
       )
-        d.signup ??= minute;
+        if (d.signup === null) {
+          d.signup = minute;
+          if (evidence) d.signupEvidence = "publication";
+        }
     }
     if (call && minute >= 0)
       d.calls.push({ block: call[1].toUpperCase(), minute });
@@ -326,21 +350,35 @@ function confirmed(days, today) {
     .filter(([date, d]) => date <= today && d && d.status !== "unknown");
 }
 
-export function outcomes(posts, now = new Date()) {
+export function outcomes(posts, now = new Date(), { metadata = false } = {}) {
+  const evidence = metadata ? new Map() : undefined;
   const days = observations(posts, +now, {
     usePrep: false,
     useAI: false,
     oldest: -Infinity,
+    evidence,
   });
   return confirmed(days, dayAt(+now))
     .sort(([a], [b]) => a - b)
-    .map(([day, d]) => ({
-      date: iso(day),
-      open: d.status !== "closed",
-      start: d.start,
-      signup: d.signup,
-      menu: d.menu,
-    }));
+    .map(([day, d]) => {
+      const result = {
+        date: iso(day),
+        open: d.status !== "closed",
+        start: d.start,
+        signup: d.signup,
+        menu: d.menu,
+      };
+      if (!metadata) return result;
+      const { lastPostAt, announcementAt, operationAt } = evidence.get(day);
+      return {
+        ...result,
+        lastPostAt,
+        announcementAt,
+        operationAt,
+        calls: d.calls,
+        signupEvidence: d.signupEvidence ?? null,
+      };
+    });
 }
 
 function prepDelay(history, minute, key, fallback) {
@@ -365,7 +403,13 @@ function prepDelay(history, minute, key, fallback) {
 export function forecast(
   posts,
   now = new Date(),
-  { usePrep = true, useAI = true } = {},
+  {
+    usePrep = true,
+    useAI = true,
+    timingModel = null,
+    openModel = null,
+    onOpenFeatures,
+  } = {},
 ) {
   const today = dayAt(+now);
   const minute = Math.floor((+now + JST - today * DAY) / 60000);
@@ -380,9 +424,52 @@ export function forecast(
         key < today && key >= today - t.historyDays && d.status !== "unknown",
     )
     .sort(([a], [b]) => b - a);
+  const menuCache = timingModel?.menu ? new Map() : null;
+  const activity = new Set();
+  const counts = new Map();
+  let recent = 0;
+  let gap = 14;
+  let observedRate = 0.5;
+  if (openModel || onOpenFeatures) {
+    const earliest = [Infinity, Infinity];
+    for (const post of posts) {
+      const account =
+        post.account === "menya6tousei"
+          ? 0
+          : post.account === "oyobidashi6star"
+            ? 1
+            : -1;
+      const ms = Date.parse(post.createdAt);
+      if (account < 0 || !Number.isFinite(ms) || ms > +now) continue;
+      const date = dayAt(ms);
+      earliest[account] = Math.min(earliest[account], date);
+      if (today - date <= 28) activity.add(date);
+    }
+    let silent = 0;
+    let closures = 0;
+    for (
+      let past = Math.max(today - 28, Math.max(...earliest) + 1);
+      past < today;
+      past++
+    ) {
+      if (days.get(past)?.status === "closed") closures++;
+      else if (!days.has(past) && !activity.has(past)) silent++;
+    }
+    for (const [previous, outcome] of history) {
+      const age = today - previous;
+      if (age > 28) break;
+      if (outcome.status === "closed") continue;
+      recent++;
+      const weekday = previous % 7;
+      counts.set(weekday, (counts.get(weekday) ?? 0) + 1);
+      gap = Math.min(gap, age);
+    }
+    observedRate = (recent + 2) / (recent + silent + closures + 4);
+  }
   return Array.from({ length: 7 }, (_, i) => {
     const day = today + i;
     let d = days.get(day) ?? empty();
+    const observed = d.status;
     const elapsed = !i && d.end !== null && minute >= d.end;
     const evening = t.eveningHour * 60;
     const afterMorning =
@@ -404,6 +491,7 @@ export function forecast(
     result.date = iso(day);
     result.estimatedStart = result.estimatedSignup = false;
     if (elapsed && !afterMorning) result.status = "ended";
+    if (observed !== "unknown") onOpenFeatures?.(result.date, null, observed);
     if (result.status === "closed" || result.status === "ended") {
       result.score = result.status === "closed" ? 0 : 100;
       result.reason =
@@ -436,6 +524,26 @@ export function forecast(
       const weight = aiPrep ? t.aiPrepWeight : t.prepWeight;
       result.score = Math.min(99, Math.round(base + (100 - base) * weight));
     }
+    const modeledOpen = !i && openModel && observed === "unknown";
+    if (observed === "unknown" && (modeledOpen || onOpenFeatures)) {
+      const context = {
+        day,
+        horizon: i,
+        minute,
+        prepAge: active ? Math.max(0, minute - prep) : null,
+        gap,
+        recentRate: recent / 28,
+        weekdayRate: (counts.get(day % 7) ?? 0) / 4,
+        observedRate,
+        activity: !i && activity.has(today),
+      };
+      onOpenFeatures?.(result.date, context, observed);
+      if (modeledOpen)
+        result.openProbability = result.score = Math.max(
+          1,
+          Math.min(99, Math.round(100 * predictOpen(context, openModel))),
+        );
+    }
     result.outlook =
       result.score == null
         ? "告知待ち"
@@ -449,7 +557,7 @@ export function forecast(
       : known
         ? ["公式告知あり"]
         : ["営業未告知"];
-    if (active && !known)
+    if (active && !known && !modeledOpen)
       reasons.push(
         aiPrep ? "AIが準備と推定し上方補正" : "準備の投稿で上方補正",
       );
@@ -460,7 +568,9 @@ export function forecast(
           ? "朝・昼営業と区別"
           : "前の営業回と区別",
       );
-    if (pool.length)
+    if (modeledOpen)
+      reasons.push("直近の営業実績・経過時刻・当日の投稿から算出");
+    else if (pool.length)
       reasons.push(
         `直近${t.historyDays}日間・${same ? "同曜日" : "全曜日"}の観測${pool.length}日中${open.length}日営業`,
       );
@@ -501,6 +611,35 @@ export function forecast(
     ) {
       result.start = ai.start;
       reasons.push("AIが開店時刻を推定");
+    }
+    const estimate = predictTiming(
+      relevant,
+      {
+        day,
+        minute: i ? null : minute,
+        open: result.start,
+        signup: result.signup,
+        prep: active ? prep : null,
+        wantsSignup: wantsSignup && result.signup === null,
+        wantsMenu: !known && !d.menu && !ai?.menu,
+        menuCache,
+      },
+      timingModel,
+    );
+    if (estimate.start && result.start === null) {
+      result.start = estimate.start.minute;
+      result.samples.starts = estimate.start.n;
+      reasons.push(`過去${estimate.start.n}回の条件付き分布から開店を推定`);
+    }
+    if (
+      estimate.signup &&
+      wantsSignup &&
+      result.signup === null &&
+      (result.start === null || estimate.signup.minute <= result.start)
+    ) {
+      result.signup = estimate.signup.minute;
+      result.samples.signups = estimate.signup.n;
+      reasons.push(`過去${estimate.signup.n}回の条件付き分布から記帳を推定`);
     }
     if (active && wantsSignup && result.signup === null) {
       const { delay, n } = prepDelay(
@@ -554,6 +693,12 @@ export function forecast(
     if (!d.menu && ai?.menu) {
       result.menu = "候補：" + ai.menu;
       reasons.push("AIがメニューを推定");
+    } else if (estimate.menu) {
+      const { label, count, n } = estimate.menu;
+      result.menu = `候補：${label}（過去${count}回）`;
+      result.samples.menuMatches = count;
+      result.samples.menuTotal = n;
+      reasons.push(`品名を分類できた${n}回からメニュー系統を推定`);
     } else if (!d.menu) {
       const { name, count, total, tied } = popularMenu(
         starts.length ? sample : open,
