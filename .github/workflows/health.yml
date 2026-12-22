@@ -60,6 +60,10 @@ jobs:
           const db = database(true)
           await import("./scripts/coverage.js")
           for(const sql of [
+            `SELECT COALESCE((SELECT used FROM ai_budget WHERE day=date('now')),0) AS reservedToday,
+             (SELECT count(*) FROM posts WHERE analysis IS NULL AND account='menya6tousei' AND createdAt>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-57 days')) AS pending57d,
+             (SELECT max(analyzedAt) FROM posts) AS latestAnalysis,
+             (SELECT max(capturedAt) FROM forecast_log WHERE model='v1-ai') AS latestAiForecast`,
             `SELECT account,round((julianday('now')-julianday(checked))*1440) checkedMinAgo,
              round((julianday('now')-julianday(success))*1440) successMinAgo,failures,
              EXISTS(SELECT 1 FROM posts WHERE posts.account=sync.account) hasPosts
