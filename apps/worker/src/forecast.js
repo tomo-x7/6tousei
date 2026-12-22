@@ -1,4 +1,4 @@
-import { tuning as t } from "./tuning.js";
+import { prepOpeningRange, tuning as t } from "./tuning.js";
 import { predictOpen } from "./open-model.js";
 import { predictTiming } from "./timing-model.js";
 
@@ -312,6 +312,7 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     if (menu) d.menu = menu;
     if (cancelPrep) {
       delete d.aiPrep;
+      delete d.prepByRules;
       delete d.preparing;
       delete d.ai;
     }
@@ -332,6 +333,7 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     ) {
       d.preparing = minute;
       d.aiPrep = verdict === true;
+      d.prepByRules = !d.aiPrep || isPrepCandidate(text);
     }
     if (signupStatus) {
       d.signupStatus = signupStatus;
@@ -449,6 +451,7 @@ export function forecast(
     timingModel = null,
     openModel = null,
     useCallOpening = false,
+    showPrepOpeningRange = false,
     onOpenFeatures,
     onTimingFeatures,
   } = {},
@@ -524,6 +527,7 @@ export function forecast(
     const {
       preparing: prep,
       aiPrep,
+      prepByRules,
       schedule: _schedule,
       ai,
       earlier,
@@ -666,6 +670,7 @@ export function forecast(
       open: result.start,
       signup: result.signup,
       prep: active ? prep : null,
+      prepByRules,
       wantsSignup: wantsSignup && result.signup === null,
       wantsMenu: !known && !d.menu && !ai?.menu,
       menuCache,
@@ -747,6 +752,22 @@ export function forecast(
     }
     result.estimatedStart = d.start === null && result.start !== null;
     result.estimatedSignup = d.signup === null && result.signup !== null;
+    if (
+      showPrepOpeningRange &&
+      result.estimatedStart &&
+      !hasDirectStart &&
+      active &&
+      prepByRules &&
+      prep >= prepOpeningRange.earliestPrep &&
+      !afterMorning &&
+      !d.calls.length &&
+      result.start + prepOpeningRange.upperOffset >= minute
+    ) {
+      result.startRange = {
+        from: result.start + prepOpeningRange.lowerOffset,
+        to: result.start + prepOpeningRange.upperOffset,
+      };
+    }
     if (
       d.start === null &&
       result.start !== null &&

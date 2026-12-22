@@ -115,6 +115,12 @@ function Today({ day, now }) {
               <TimeValue minutes={day.start} estimated={day.estimatedStart} />
               {day.end != null && " – " + time(day.end)}
             </b>
+            {day.startRange && (
+              <small>
+                準備投稿後の目安 {time(day.startRange.from)}〜
+                {time(day.startRange.to)}
+              </small>
+            )}
           </div>
         </div>
         <div className="menu">{day.menu || "メニュー未発表"}</div>

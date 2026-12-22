@@ -88,6 +88,7 @@ async function dashboard(db, useAI, since) {
       openModel: feedsCurrent ? todayOpenModel : null,
       timingModel: timingCandidate,
       useCallOpening: true,
+      showPrepOpeningRange: true,
     }),
     sources,
     reports,

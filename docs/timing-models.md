@@ -113,3 +113,16 @@ node scripts/backtest-quiet-timing.js private/timing-replay.json > private/quiet
 node scripts/timing-replay.js private/history.json private/timing-hourly.json --hourly
 node scripts/backtest-quiet-timing.js private/timing-hourly.json > private/quiet-timing-hourly.json
 ```
+
+## v3での準備投稿前の再検証
+
+A枠の最初の呼出を開店推定に利用する現行v3を基準に再比較した。対象は当日08〜25時の固定時刻で、準備投稿が一度も見えておらず、Aの呼出・営業告知・開店時刻・記帳時刻が判明していない場合。朝昼終了後の別営業回も除いた。採点は後から得られた対象時刻が予報時刻より後の場合に限った。候補はいずれも同じ最大56日の本番入力から、経過時刻で条件付けした重み付き中央値、最近の観測を増やす半減期、15分格子上のカーネル平滑化とv3との配合を計算した。
+
+08〜10時、12〜16時、18〜20時、21〜25時を別に評価した。過去の12日以上で選定でき、5件以上の予測が変わり、MAEが2分以上改善し、P90が増えない候補を後の区間で比較した。2026年10月以降は以前にも参照した期間で、新しい独立評価期間ではない。開店214件（32日）でv3はMAE/P90が102.41/195分、記帳213件（30日）で104.12/243分だった。各時刻群の選定では、時刻分布を変える新方式の採用条件を満たすものはなく、候補による新規回答もなかった。
+
+予測が経過している場合に現在時刻まで切り上げる補助方式は、21時以降の開店で10月前の24件を100.63/280分から68.54/130分、10月以降の13件を80.77/165分から68.08/120分に縮めた。後半で時刻を変更したのは1件だけだった。記帳の切り上げは後半の同時間帯17件で124.29/243分から86.94/186分に縮めたが、全件が投稿時刻を使った代理値で、調整期間も3日だけだった。この集計は対象がまだ起きていない場合の比較である。営業が始まっても告知を取得できていないときに過ぎた予測を切り上げると、既に経過した可能性が見えにくくなる。現在の時刻表示を基準とし、今後の比較に備えて候補と手順を残した。
+
+```sh
+node scripts/timing-replay.js private/history.json private/pre-prep-v3.json --pre-prep
+node scripts/backtest-pre-prep.js private/pre-prep-v3.json > private/pre-prep-results.json
+```
