@@ -1,57 +1,57 @@
-import { tuning as t } from './tuning.js'
+import { tuning as t } from "./tuning.js";
 
-const DAY = 86400000
-const JST = 9 * 3600000
-const boundary = t.rolloverHour * 60
-const iso = (day) => new Date(day * DAY).toISOString().slice(0, 10)
-const dayAt = (ms) => Math.floor((ms + JST - boundary * 60000) / DAY)
+const DAY = 86400000;
+const JST = 9 * 3600000;
+const boundary = t.rolloverHour * 60;
+const iso = (day) => new Date(day * DAY).toISOString().slice(0, 10);
+const dayAt = (ms) => Math.floor((ms + JST - boundary * 60000) / DAY);
 
 function dateFor(text, ms) {
-  const calendar = Math.floor((ms + JST) / DAY)
-  const match = text.match(/(?:^|[^\d])([01]?\d)(?:\/|月)([0-3]?\d)(?!\d)/)
+  const calendar = Math.floor((ms + JST) / DAY);
+  const match = text.match(/(?:^|[^\d])([01]?\d)(?:\/|月)([0-3]?\d)(?!\d)/);
   if (match) {
     // 年末年始には投稿日に最も近い同月日を使用。
-    const year = new Date(ms + JST).getUTCFullYear()
+    const year = new Date(ms + JST).getUTCFullYear();
     const candidates = [year - 1, year, year + 1]
       .map((y) => new Date(Date.UTC(y, match[1] - 1, +match[2])))
       .filter(
         (d) =>
           d.getUTCMonth() === +match[1] - 1 && d.getUTCDate() === +match[2],
       )
-      .map((d) => d.getTime() / DAY)
+      .map((d) => d.getTime() / DAY);
     return candidates.sort(
       (a, b) => Math.abs(calendar - a) - Math.abs(calendar - b),
-    )[0]
+    )[0];
   }
-  if (/明後日/.test(text)) return calendar + 2
-  if (/明日|あした/.test(text)) return calendar + 1
-  return dayAt(ms)
+  if (/明後日/.test(text)) return calendar + 2;
+  if (/明日|あした/.test(text)) return calendar + 1;
+  return dayAt(ms);
 }
 
 const time =
-  '([0-9]{1,2})(?::([0-5][0-9])|時(?:([0-5]?[0-9])分|半)?)(?:くらい|頃|ごろ)?'
+  "([0-9]{1,2})(?::([0-5][0-9])|時(?:([0-5]?[0-9])分|半)?)(?:くらい|頃|ごろ)?";
 const hours = new RegExp(
-  '(?:^|[^0-9])' +
+  "(?:^|[^0-9])" +
     time +
-    '\\s*(?:[〜~-]|から|より|開店|オープン|営業開始)\\s*(?:' +
+    "\\s*(?:[〜~-]|から|より|開店|オープン|営業開始)\\s*(?:" +
     time +
-    ')?',
-)
+    ")?",
+);
 const bookingTime = new RegExp(
-  time + '\\s*(?:から|より|[〜~])?\\s*(?:記帳|きちょう)',
-)
-const bookingAfter = new RegExp('(?:記帳開始|きちょうかいし)[: は]*' + time)
+  time + "\\s*(?:から|より|[〜~])?\\s*(?:記帳|きちょう)",
+);
+const bookingAfter = new RegExp("(?:記帳開始|きちょうかいし)[: は]*" + time);
 function minuteOf(match, offset) {
-  const h = +match[offset]
-  if (!(h < 36)) return null
+  const h = +match[offset];
+  if (!(h < 36)) return null;
   return (
     h * 60 +
     Number(
       match[offset + 1] ??
         match[offset + 2] ??
-        (match[0].includes(h + '時半') ? 30 : 0),
+        (match[0].includes(h + "時半") ? 30 : 0),
     )
-  )
+  );
 }
 
 function extractMenu(text) {
@@ -59,8 +59,8 @@ function extractMenu(text) {
     .split(/\n|[。!]/)
     .map((line) =>
       line
-        .replace(hours, ' ')
-        .replace(/\d+月\d+日|\d+\/\d+|メニュー[: ]*|準備中|本日は/g, '')
+        .replace(hours, " ")
+        .replace(/\d+月\d+日|\d+\/\d+|メニュー[: ]*|準備中|本日は/g, "")
         .trim(),
     )
     .filter(
@@ -69,128 +69,129 @@ function extractMenu(text) {
           line,
         ) && !/完売|終了|お休み|なし|休止|予定なし|中止|中断|残り/.test(line),
     )
-    .join('・')
-    .slice(0, 90)
+    .join("・")
+    .slice(0, 90);
 }
 
 function empty() {
   return {
-    status: 'unknown',
+    status: "unknown",
     start: null,
     signup: null,
     end: null,
-    signupStatus: 'unknown',
-    menu: '',
+    signupStatus: "unknown",
+    menu: "",
     calls: [],
     links: [],
-  }
+  };
 }
 
-const prepPhrase = /準備|じゅんび|仕込|しこみ|しこんで|仕入れ中|製麺中/
+const prepPhrase = /準備|じゅんび|仕込|しこみ|しこんで|仕入れ中|製麺中/;
 const negative =
-  /じゃない|ではない|しない|ていません|なし|終わ|終え|終り|済み|片付|中ではなく|出来ない|やらない|してない|していない|しません|ません|無し|ないです|できない|中止|中断|終了|おしまい|完売|キャンセル|お休み|休業|店休|休みます|だけ|のみ|断念|未定|見送り|やめ|無理|できず|延期|やりません|[?？]/
+  /じゃない|ではない|しない|ていません|なし|終わ|終え|終り|済み|片付|中ではなく|出来ない|やらない|してない|していない|しません|ません|無し|ないです|できない|中止|中断|終了|おしまい|完売|キャンセル|お休み|休業|店休|休みます|だけ|のみ|断念|未定|見送り|やめ|無理|できず|延期|やりません|[?？]/;
 const activePrep =
-  /準備(?:中|を?し(?:ます|て|始|だ)|を?開始|なう|完了)|じゅんび(?:ちゅう|中|します)|仕込(?:み|んで|む)|しこみ|しこんで|仕入れ中|製麺中/
+  /準備(?:中|を?し(?:ます|て|始|だ)|を?開始|なう|完了)|じゅんび(?:ちゅう|中|します)|仕込(?:み|んで|む)|しこみ|しこんで|仕入れ中|製麺中/;
 
 const prepTime = new RegExp(
-  time + '\\s*(?:から|より|[〜~])\\s*(?=準備|仕込|じゅんび|しこみ|製麺)',
-)
+  time + "\\s*(?:から|より|[〜~])\\s*(?=準備|仕込|じゅんび|しこみ|製麺)",
+);
 
-const anotherDay = /明日|あした|明後日|昨日|先日|次回|今度|週末/
-const irrelevant = /^(?:@|RT |昨日)|催事|出店|通販|宅麺/
+const anotherDay = /明日|あした|明後日|昨日|先日|次回|今度|週末/;
+const irrelevant = /^(?:@|RT |昨日)|催事|出店|通販|宅麺/;
 export function isPrepCandidate(text) {
-  if (typeof text !== 'string') return false
-  const body = text.normalize('NFKC').trim()
+  if (typeof text !== "string") return false;
+  const body = text.normalize("NFKC").trim();
   return (
     activePrep.test(body) &&
     !negative.test(body) &&
     !irrelevant.test(body) &&
     !anotherDay.test(body)
-  )
+  );
 }
 
 function hintedMinute(value) {
-  if (typeof value !== 'string' || !/^[0-2]\d:[0-5]\d$/.test(value)) return null
-  const minute = +value.slice(0, 2) * 60 + +value.slice(3)
-  return minute < boundary ? minute + 1440 : minute
+  if (typeof value !== "string" || !/^[0-2]\d:[0-5]\d$/.test(value))
+    return null;
+  const minute = +value.slice(0, 2) * 60 + +value.slice(3);
+  return minute < boundary ? minute + 1440 : minute;
 }
 
 function observations(posts, now, { usePrep, useAI, oldest }) {
-  const days = new Map()
-  const seen = new Set()
+  const days = new Map();
+  const seen = new Set();
   const sorted = posts
     .map((p) => ({ ...p, ms: Date.parse(p.createdAt) }))
     .filter((p) => p.ms <= now && dayAt(p.ms) >= oldest)
-    .sort((a, b) => a.ms - b.ms)
+    .sort((a, b) => a.ms - b.ms);
   for (const { account, id, text: body, ms, hints } of sorted) {
-    const shop = account === 'menya6tousei'
-    if ((!shop && account !== 'oyobidashi6star') || seen.has(id) || !body)
-      continue
-    seen.add(id)
-    const text = body.normalize('NFKC').trim()
-    if (irrelevant.test(text)) continue
-    const day = dateFor(text, ms)
-    if (day == null) continue
-    const minute = Math.floor((ms + JST - day * DAY) / 60000)
-    const prepOnly = prepPhrase.test(text) && negative.test(text)
+    const shop = account === "menya6tousei";
+    if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
+      continue;
+    seen.add(id);
+    const text = body.normalize("NFKC").trim();
+    if (irrelevant.test(text)) continue;
+    const day = dateFor(text, ms);
+    if (day == null) continue;
+    const minute = Math.floor((ms + JST - day * DAY) / 60000);
+    const prepOnly = prepPhrase.test(text) && negative.test(text);
     const booking =
-      !prepOnly && (text.match(bookingTime) ?? text.match(bookingAfter))
+      !prepOnly && (text.match(bookingTime) ?? text.match(bookingAfter));
     // 「19時から仕込み」は開店告知から除く。
     // 「昼1200〜1600くらい」など。単独の価格・数量は時刻に変換しない。
     const scheduleText = text
-      .replace(prepTime, ' ')
+      .replace(prepTime, " ")
       .replace(
         /(^|[\s昼朝夜])([0-2]?\d)([0-5]\d)\s*[〜~-]\s*([0-2]?\d)([0-5]\d)(?=\s|くらい|頃|$)/,
-        '$1$2:$3〜$4:$5',
-      )
+        "$1$2:$3〜$4:$5",
+      );
     const times =
       shop &&
       !prepOnly &&
-      (booking ? scheduleText.replace(booking[0], ' ') : scheduleText).match(
+      (booking ? scheduleText.replace(booking[0], " ") : scheduleText).match(
         hours,
-      )
-    let start = times ? minuteOf(times, 1) : null
-    if (start !== null && start < boundary && day === dayAt(ms)) start += 1440
+      );
+    let start = times ? minuteOf(times, 1) : null;
+    if (start !== null && start < boundary && day === dayAt(ms)) start += 1440;
     const stop =
       shop &&
       /(?:本日|明日|今日|^)(?:は)?休み|お休み|休業|臨時休|店休|営業(?:は)?(?:しません|中止|なし)/.test(
         text,
       ) &&
-      !/休み(?:ません|なし)|休業なし/.test(text)
+      !/休み(?:ません|なし)|休業なし/.test(text);
     const ended =
       shop &&
       /^(?:本日(?:の営業)?(?:は)?|営業)?(?:おしまい|終了|閉店|完売|売り切れ)/.test(
         text,
-      )
+      );
     const signupStatus = /記帳解除|記帳なし|記帳不要/.test(text)
-      ? 'free'
+      ? "free"
       : /記帳(?:は|を)?(?:おしまい|終了|締め?切(?:り?ました|り?です|ります|$))/.test(
             text,
           )
-        ? 'closed'
+        ? "closed"
         : /記帳(?:を)?開始|きちょうかいし|記帳始め|記帳済|記帳中/.test(text) ||
             booking
-          ? 'started'
-          : null
+          ? "started"
+          : null;
     const call =
       !shop &&
       text.match(
         /(?:^|[^a-z])([a-z])(?:の)?(?:方|かた|ブロック)(?:も|は)?(?:どうぞ|お並び|お越し)/i,
-      )
-    const menu = shop && !prepOnly ? extractMenu(text) : ''
+      );
+    const menu = shop && !prepOnly ? extractMenu(text) : "";
     const planned =
-      shop && /営業します|営業予定|夜からです|お並び可能/.test(text)
+      shop && /営業します|営業予定|夜からです|お並び可能/.test(text);
     const eligible =
       shop &&
       day === dayAt(ms) &&
       !negative.test(text) &&
-      !anotherDay.test(text)
+      !anotherDay.test(text);
     // Resolve each post independently. A false verdict is different from a missing verdict.
     const verdict =
-      useAI && eligible && typeof hints?.preparing === 'boolean'
+      useAI && eligible && typeof hints?.preparing === "boolean"
         ? hints.preparing
-        : undefined
-    const preparing = usePrep && eligible && (verdict ?? isPrepCandidate(text))
+        : undefined;
+    const preparing = usePrep && eligible && (verdict ?? isPrepCandidate(text));
     const ai =
       useAI &&
       eligible &&
@@ -198,9 +199,9 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       now - ms <= t.prepWindowMinutes * 60000 &&
       (hints?.start || hints?.signup || hints?.menu)
         ? hints
-        : null
+        : null;
     const cancelPrep =
-      shop && prepOnly && day === dayAt(ms) && !/準備完了/.test(text)
+      shop && prepOnly && day === dayAt(ms) && !/準備完了/.test(text);
     if (!(
       stop ||
       ended ||
@@ -213,57 +214,60 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       menu ||
       start !== null
     ))
-      continue
-    const prev = days.get(day)
+      continue;
+    const prev = days.get(day);
     const fresh =
-      planned || start !== null || signupStatus === 'started' || preparing
+      planned || start !== null || signupStatus === "started" || preparing;
     const newSession =
       prev &&
       fresh &&
-      (prev.status === 'ended' ||
+      (prev.status === "ended" ||
         (prev.end != null && (start ?? minute) >= prev.end) ||
         (prev.start != null &&
           prev.start < t.eveningHour * 60 &&
-          (start ?? minute) >= t.eveningHour * 60))
+          (start ?? minute) >= t.eveningHour * 60));
     const d =
       !prev ||
       newSession ||
       stop ||
-      (prev.status === 'closed' && (planned || start !== null || signupStatus))
+      (prev.status === "closed" && (planned || start !== null || signupStatus))
         ? empty()
-        : prev
-    if (newSession && prev.status !== 'unknown') d.earlier = prev
-    days.set(day, d)
+        : prev;
+    if (newSession && prev.status !== "unknown") d.earlier = prev;
+    days.set(day, d);
     // 呼出が続いても直近の開店告知をリンクから落とさない。
-    const link = `https://x.com/${account}/status/${id}`
-    if (start !== null) d.schedule = link
-    d.links = [link, ...d.links.filter((url) => url !== d.schedule)].slice(0, 3)
-    if (d.schedule && d.schedule !== link) d.links.push(d.schedule)
+    const link = `https://x.com/${account}/status/${id}`;
+    if (start !== null) d.schedule = link;
+    d.links = [link, ...d.links.filter((url) => url !== d.schedule)].slice(
+      0,
+      3,
+    );
+    if (d.schedule && d.schedule !== link) d.links.push(d.schedule);
     if (stop || ended) {
-      d.status = stop ? 'closed' : 'ended'
-      if (ended && minute >= 0) d.end = minute
-      continue
+      d.status = stop ? "closed" : "ended";
+      if (ended && minute >= 0) d.end = minute;
+      continue;
     }
-    if (start !== null || signupStatus || planned || call) d.status = 'open'
+    if (start !== null || signupStatus || planned || call) d.status = "open";
     if (start !== null) {
-      d.start = start
-      const end = minuteOf(times, 4)
-      if (end !== null) d.end = end < start ? end + 1440 : end
+      d.start = start;
+      const end = minuteOf(times, 4);
+      if (end !== null) d.end = end < start ? end + 1440 : end;
     }
-    if (menu) d.menu = menu
+    if (menu) d.menu = menu;
     if (cancelPrep) {
-      delete d.aiPrep
-      delete d.preparing
-      delete d.ai
+      delete d.aiPrep;
+      delete d.preparing;
+      delete d.ai;
     }
     if (ai) {
-      d.ai ??= {}
-      for (const key of ['start', 'signup']) {
-        const hint = hintedMinute(ai[key])
-        if (hint !== null) d.ai[key] = hint
+      d.ai ??= {};
+      for (const key of ["start", "signup"]) {
+        const hint = hintedMinute(ai[key]);
+        if (hint !== null) d.ai[key] = hint;
       }
-      if (typeof ai.menu === 'string' && ai.menu.trim())
-        d.ai.menu = ai.menu.trim().slice(0, 90)
+      if (typeof ai.menu === "string" && ai.menu.trim())
+        d.ai.menu = ai.menu.trim().slice(0, 90);
     }
     if (
       preparing &&
@@ -271,55 +275,55 @@ function observations(posts, now, { usePrep, useAI, oldest }) {
       (d.start === null || d.start >= minute) &&
       (d.preparing == null || minute - d.preparing > t.prepWindowMinutes)
     ) {
-      d.preparing = minute
-      d.aiPrep = verdict === true
+      d.preparing = minute;
+      d.aiPrep = verdict === true;
     }
     if (signupStatus) {
-      d.signupStatus = signupStatus
+      d.signupStatus = signupStatus;
       if (booking) {
-        d.signup = minuteOf(booking, 1)
+        d.signup = minuteOf(booking, 1);
         if (d.signup !== null && d.signup < boundary && day === dayAt(ms))
-          d.signup += 1440
+          d.signup += 1440;
       } else if (
-        signupStatus === 'started' &&
+        signupStatus === "started" &&
         !/済|記帳中/.test(text) &&
         minute >= 0
       )
-        d.signup ??= minute
+        d.signup ??= minute;
     }
     if (call && minute >= 0)
-      d.calls.push({ block: call[1].toUpperCase(), minute })
+      d.calls.push({ block: call[1].toUpperCase(), minute });
   }
-  return days
+  return days;
 }
 
 function median(values) {
-  const v = [...values].sort((a, b) => a - b)
-  return (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2
+  const v = [...values].sort((a, b) => a - b);
+  return (v[Math.floor((v.length - 1) / 2)] + v[Math.floor(v.length / 2)]) / 2;
 }
 function rounded(value) {
-  return Math.round(value / t.roundMinutes) * t.roundMinutes
+  return Math.round(value / t.roundMinutes) * t.roundMinutes;
 }
 function popularMenu(pool) {
-  const counts = new Map()
+  const counts = new Map();
   for (const d of pool) {
-    const name = d.menu.split('・')[0]
-    if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    const name = d.menu.split("・")[0];
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  const [menu, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
+  const [menu, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
   return {
     name: menu,
     count: count ?? 0,
     total: [...counts.values()].reduce((a, b) => a + b, 0),
     tied: [...counts.values()].filter((n) => n === count).length,
-  }
+  };
 }
 
 // 集計・評価は規則で観測した回に限る。夜の準備だけなら確定した昼の回を残す。
 function confirmed(days, today) {
   return [...days]
-    .map(([date, d]) => [date, d.status === 'unknown' ? d.earlier : d])
-    .filter(([date, d]) => date <= today && d && d.status !== 'unknown')
+    .map(([date, d]) => [date, d.status === "unknown" ? d.earlier : d])
+    .filter(([date, d]) => date <= today && d && d.status !== "unknown");
 }
 
 export function outcomes(posts, now = new Date()) {
@@ -327,35 +331,35 @@ export function outcomes(posts, now = new Date()) {
     usePrep: false,
     useAI: false,
     oldest: -Infinity,
-  })
+  });
   return confirmed(days, dayAt(+now))
     .sort(([a], [b]) => a - b)
     .map(([day, d]) => ({
       date: iso(day),
-      open: d.status !== 'closed',
+      open: d.status !== "closed",
       start: d.start,
       signup: d.signup,
       menu: d.menu,
-    }))
+    }));
 }
 
 function prepDelay(history, minute, key, fallback) {
-  const night = minute >= t.eveningHour * 60
-  const values = []
+  const night = minute >= t.eveningHour * 60;
+  const values = [];
   for (const [, d] of history) {
     if (
       d.preparing == null ||
       d[key] == null ||
       d.preparing >= t.eveningHour * 60 !== night
     )
-      continue
-    const delta = d[key] - d.preparing
-    if (delta >= 0 && delta <= t.prepWindowMinutes) values.push(delta)
+      continue;
+    const delta = d[key] - d.preparing;
+    if (delta >= 0 && delta <= t.prepWindowMinutes) values.push(delta);
   }
   return {
     delay: values.length ? rounded(median(values)) : fallback,
     n: values.length,
-  }
+  };
 }
 
 export function forecast(
@@ -363,55 +367,62 @@ export function forecast(
   now = new Date(),
   { usePrep = true, useAI = true } = {},
 ) {
-  const today = dayAt(+now)
-  const minute = Math.floor((+now + JST - today * DAY) / 60000)
+  const today = dayAt(+now);
+  const minute = Math.floor((+now + JST - today * DAY) / 60000);
   const days = observations(posts, +now, {
     usePrep,
     useAI,
     oldest: today - t.historyDays,
-  })
+  });
   const history = confirmed(days, today)
     .filter(
       ([key, d]) =>
-        key < today && key >= today - t.historyDays && d.status !== 'unknown',
+        key < today && key >= today - t.historyDays && d.status !== "unknown",
     )
-    .sort(([a], [b]) => b - a)
+    .sort(([a], [b]) => b - a);
   return Array.from({ length: 7 }, (_, i) => {
-    const day = today + i
-    let d = days.get(day) ?? empty()
-    const elapsed = !i && d.end !== null && minute >= d.end
-    const evening = t.eveningHour * 60
+    const day = today + i;
+    let d = days.get(day) ?? empty();
+    const elapsed = !i && d.end !== null && minute >= d.end;
+    const evening = t.eveningHour * 60;
     const afterMorning =
-      (d.status === 'ended' || elapsed) &&
+      (d.status === "ended" || elapsed) &&
       d.start !== null &&
       d.start < evening &&
-      history.some(([, v]) => v.start >= evening)
-    if (afterMorning) d = { ...empty(), links: d.links }
+      history.some(([, v]) => v.start >= evening);
+    if (afterMorning) d = { ...empty(), links: d.links };
 
-    const { preparing: prep, aiPrep, schedule, ai, earlier, ...result } = d
-    const active = prep != null && !i && minute - prep <= t.prepWindowMinutes
-    result.date = iso(day)
-    result.estimatedStart = result.estimatedSignup = false
-    if (elapsed && !afterMorning) result.status = 'ended'
-    if (result.status === 'closed' || result.status === 'ended') {
-      result.score = result.status === 'closed' ? 0 : 100
+    const {
+      preparing: prep,
+      aiPrep,
+      schedule: _schedule,
+      ai,
+      earlier,
+      ...result
+    } = d;
+    const active = prep != null && !i && minute - prep <= t.prepWindowMinutes;
+    result.date = iso(day);
+    result.estimatedStart = result.estimatedSignup = false;
+    if (elapsed && !afterMorning) result.status = "ended";
+    if (result.status === "closed" || result.status === "ended") {
+      result.score = result.status === "closed" ? 0 : 100;
       result.reason =
-        result.status === 'closed'
-          ? '店舗の休業告知'
-          : (d.status === 'ended' ? '終了告知' : '告知の終了時刻を経過') +
+        result.status === "closed"
+          ? "店舗の休業告知"
+          : (d.status === "ended" ? "終了告知" : "告知の終了時刻を経過") +
             (d.start !== null && d.start < t.eveningHour * 60
-              ? '。夜の部は未告知'
-              : '')
-      return result
+              ? "。夜の部は未告知"
+              : "");
+      return result;
     }
     const relevant = afterMorning
-      ? history.filter(([, v]) => v.start >= evening || v.status === 'closed')
-      : history
-    const weekday = relevant.filter(([key]) => (day - key) % 7 === 0)
-    const same = weekday.length >= t.weekdaySamples
-    const pool = (same ? weekday : relevant).map(([, v]) => v)
-    const open = pool.filter((v) => v.status !== 'closed')
-    const known = d.status === 'open'
+      ? history.filter(([, v]) => v.start >= evening || v.status === "closed")
+      : history;
+    const weekday = relevant.filter(([key]) => (day - key) % 7 === 0);
+    const same = weekday.length >= t.weekdaySamples;
+    const pool = (same ? weekday : relevant).map(([, v]) => v);
+    const open = pool.filter((v) => v.status !== "closed");
+    const known = d.status === "open";
     result.score = known
       ? 100
       : pool.length
@@ -419,135 +430,144 @@ export function forecast(
             (100 * (open.length + t.priorPerOutcome)) /
               (pool.length + 2 * t.priorPerOutcome),
           )
-        : null
+        : null;
     if (active && !known) {
-      const base = result.score ?? 50
-      const weight = aiPrep ? t.aiPrepWeight : t.prepWeight
-      result.score = Math.min(99, Math.round(base + (100 - base) * weight))
+      const base = result.score ?? 50;
+      const weight = aiPrep ? t.aiPrepWeight : t.prepWeight;
+      result.score = Math.min(99, Math.round(base + (100 - base) * weight));
     }
     result.outlook =
       result.score == null
-        ? '告知待ち'
+        ? "告知待ち"
         : result.score >= t.likelyScore
-          ? '営業しそう'
+          ? "営業しそう"
           : result.score < t.unlikelyBelow
-            ? '休業寄り'
-            : 'まだ不明'
+            ? "休業寄り"
+            : "まだ不明";
     const reasons = afterMorning
-      ? ['朝・昼営業は終了。夜は未告知']
+      ? ["朝・昼営業は終了。夜は未告知"]
       : known
-        ? ['公式告知あり']
-        : ['営業未告知']
+        ? ["公式告知あり"]
+        : ["営業未告知"];
     if (active && !known)
-      reasons.push(aiPrep ? 'AIが準備と推定し上方補正' : '準備の投稿で上方補正')
-    if (active && known && aiPrep) reasons.push('準備時点はAI推定')
+      reasons.push(
+        aiPrep ? "AIが準備と推定し上方補正" : "準備の投稿で上方補正",
+      );
+    if (active && known && aiPrep) reasons.push("準備時点はAI推定");
     if (earlier)
       reasons.push(
         earlier.start !== null && earlier.start < evening
-          ? '朝・昼営業と区別'
-          : '前の営業回と区別',
-      )
+          ? "朝・昼営業と区別"
+          : "前の営業回と区別",
+      );
     if (pool.length)
       reasons.push(
-        `直近${t.historyDays}日間・${same ? '同曜日' : '全曜日'}の観測${pool.length}日中${open.length}日営業`,
-      )
-    else if (!known) reasons.push('履歴不足')
-    const starts = open.filter((v) => v.start !== null)
-    const night = starts.filter((v) => v.start >= t.eveningHour * 60)
+        `直近${t.historyDays}日間・${same ? "同曜日" : "全曜日"}の観測${pool.length}日中${open.length}日営業`,
+      );
+    else if (!known) reasons.push("履歴不足");
+    const starts = open.filter((v) => v.start !== null);
+    const night = starts.filter((v) => v.start >= t.eveningHour * 60);
     const preferNight =
       d.start !== null
         ? d.start >= evening
         : active
           ? prep >= evening
-          : d.signup >= evening || night.length >= starts.length / 2
-    const sample = preferNight ? night : starts.filter((v) => v.start < evening)
+          : d.signup >= evening || night.length >= starts.length / 2;
+    const sample = preferNight
+      ? night
+      : starts.filter((v) => v.start < evening);
     const leads = sample
       .filter((v) => v.signup !== null && v.start >= v.signup)
-      .map((v) => v.start - v.signup)
+      .map((v) => v.start - v.signup);
     result.samples = {
       observed: pool.length,
       starts: sample.length,
       leads: leads.length,
-    }
-    const lead = leads.length ? rounded(median(leads)) : t.signupLead
-    const wantsSignup = d.signup === null && d.signupStatus === 'unknown'
+    };
+    const lead = leads.length ? rounded(median(leads)) : t.signupLead;
+    const wantsSignup = d.signup === null && d.signupStatus === "unknown";
     if (
       wantsSignup &&
       ai?.signup != null &&
       (d.start === null || ai.signup <= d.start)
     ) {
-      result.signup = ai.signup
-      reasons.push('AIが記帳時刻を推定')
+      result.signup = ai.signup;
+      reasons.push("AIが記帳時刻を推定");
     }
     if (
       d.start === null &&
       ai?.start != null &&
       ai.start >= (result.signup ?? 0)
     ) {
-      result.start = ai.start
-      reasons.push('AIが開店時刻を推定')
+      result.start = ai.start;
+      reasons.push("AIが開店時刻を推定");
     }
     if (active && wantsSignup && result.signup === null) {
       const { delay, n } = prepDelay(
         history,
         prep,
-        'signup',
+        "signup",
         t.prepSignupMinutes,
-      )
+      );
       if (result.start === null || prep + delay <= result.start) {
-        result.signup = prep + delay
-        reasons.push(`準備から記帳まで${delay}分（${n ? n + '回' : '仮値'}）`)
+        result.signup = prep + delay;
+        reasons.push(`準備から記帳まで${delay}分（${n ? n + "回" : "仮値"}）`);
       }
     }
     if (active && result.start === null) {
-      const { delay, n } = prepDelay(history, prep, 'start', t.prepStartMinutes)
+      const { delay, n } = prepDelay(
+        history,
+        prep,
+        "start",
+        t.prepStartMinutes,
+      );
       if (prep + delay >= (result.signup ?? 0)) {
-        result.start = prep + delay
-        reasons.push(`準備から開店まで${delay}分（${n ? n + '回' : '仮値'}）`)
+        result.start = prep + delay;
+        reasons.push(`準備から開店まで${delay}分（${n ? n + "回" : "仮値"}）`);
       }
     }
     if (result.start === null && result.signup !== null) {
-      result.start = rounded(result.signup + lead)
-      reasons.push('記帳から開店を推定')
+      result.start = rounded(result.signup + lead);
+      reasons.push("記帳から開店を推定");
     }
     if (result.start === null && sample.length) {
-      result.start = rounded(median(sample.map((v) => v.start)))
+      result.start = rounded(median(sample.map((v) => v.start)));
       reasons.push(
-        `開店は${preferNight ? '夜' : '朝昼'}の時刻が分かる${sample.length}回の中央値`,
-      )
+        `開店は${preferNight ? "夜" : "朝昼"}の時刻が分かる${sample.length}回の中央値`,
+      );
     }
     if (wantsSignup && result.signup === null && result.start !== null) {
-      result.signup = Math.max(0, result.start - lead)
+      result.signup = Math.max(0, result.start - lead);
       reasons.push(
-        `記帳は開店${lead}分前と推定（${leads.length ? leads.length + '回の中央値' : '仮値'}）`,
-      )
+        `記帳は開店${lead}分前と推定（${leads.length ? leads.length + "回の中央値" : "仮値"}）`,
+      );
     }
-    result.estimatedStart = d.start === null && result.start !== null
-    result.estimatedSignup = d.signup === null && result.signup !== null
+    result.estimatedStart = d.start === null && result.start !== null;
+    result.estimatedSignup = d.signup === null && result.signup !== null;
     if (
       d.start === null &&
       result.start !== null &&
       !i &&
       result.start < minute
     )
-      reasons.push('推定時刻を経過')
+      reasons.push("推定時刻を経過");
     if (!d.menu && ai?.menu) {
-      result.menu = '候補：' + ai.menu
-      reasons.push('AIがメニューを推定')
+      result.menu = "候補：" + ai.menu;
+      reasons.push("AIがメニューを推定");
     } else if (!d.menu) {
       const { name, count, total, tied } = popularMenu(
         starts.length ? sample : open,
-      )
-      result.samples.menuMatches = count
-      result.samples.menuTotal = total
+      );
+      result.samples.menuMatches = count;
+      result.samples.menuTotal = total;
       if (name) {
-        result.menu = `候補：${name}（過去${count}回）`
+        result.menu = `候補：${name}（過去${count}回）`;
         reasons.push(
-          `品名が分かる${total}回から選択${tied > 1 ? '（同率のため直近を表示）' : ''}`,
-        )
+          `品名が分かる${total}回から選択${tied > 1 ? "（同率のため直近を表示）" : ""}`,
+        );
       }
     }
-    result.reason = reasons.join('。')
-    return result
-  })
+    result.reason = reasons.join("。");
+    return result;
+  });
 }

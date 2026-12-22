@@ -4,7 +4,12 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { member } from "../apps/worker/src/auth.js";
 import worker from "../apps/worker/src/worker.js";
-import { sync, accounts, statusURL, validReport } from "../apps/worker/src/store.js";
+import {
+  sync,
+  accounts,
+  statusURL,
+  validReport,
+} from "../apps/worker/src/store.js";
 
 test("Worker rejects unauthenticated API requests and unmatched paths", async () => {
   for (const path of ["/unknown", "/api/dashboard", "/api/report"]) {
@@ -242,7 +247,8 @@ test("主経路の障害と予備取得の成功を分け、重複取得で初�
 });
 
 test("予測の重複記録を避け、変更・時間経過と保存期限を反映する", async () => {
-  const { saveForecast, needsForecast } = await import("../apps/worker/src/snapshots.js");
+  const { saveForecast, needsForecast } =
+    await import("../apps/worker/src/snapshots.js");
   const { clean } = await import("../apps/worker/src/store.js");
   const { sqlite, db } = memoryDB();
   const now = Date.parse("2026-12-19T20:00:00+09:00");

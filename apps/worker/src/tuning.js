@@ -14,4 +14,4 @@ export const tuning = Object.freeze({
   prepWeight: 0.35,
   aiPrepWeight: 0.2,
   roundMinutes: 5,
-})
+});

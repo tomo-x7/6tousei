@@ -173,7 +173,9 @@ export default {
             if (state === "done" || state === "limit") return;
             await env.DB.prepare(
               "INSERT INTO poll_log(startedAt,finishedAt,account,provider,status,error,newCount,retryAt,scheduledAt) VALUES(?,?,'menya6tousei','ai',NULL,?,0,0,?)",
-            ).bind(start, Date.now(), state, scheduledAt).run();
+            )
+              .bind(start, Date.now(), state, scheduledAt)
+              .run();
           }),
       );
     if (

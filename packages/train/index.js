@@ -9,11 +9,11 @@ export const trainTuning = Object.freeze({
 });
 
 const unavailable = (note) => ({ last: null, note, rows: [] });
-const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 function trainMinute(time) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
-  const [hours, minutes] = time.split(':').map(Number);
+  const [hours, minutes] = time.split(":").map(Number);
   return (hours < trainTuning.rolloverHour ? hours + 24 : hours) * 60 + minutes;
 }
 
@@ -33,13 +33,13 @@ function estimateWait(calls, reports, date) {
 }
 
 export function train(day, settings, reports = [], now = new Date()) {
-  if (day.status === 'closed') return unavailable('休業のため試算できません。');
-  if (day.status === 'ended')
-    return unavailable('この回の営業は終了しました。');
-  if (day.signupStatus === 'free')
-    return unavailable('記帳解除中です。直接並ぶ場合の待ち時間は不明です。');
+  if (day.status === "closed") return unavailable("休業のため試算できません。");
+  if (day.status === "ended")
+    return unavailable("この回の営業は終了しました。");
+  if (day.signupStatus === "free")
+    return unavailable("記帳解除中です。直接並ぶ場合の待ち時間は不明です。");
 
-  const midnight = Date.parse(day.date + 'T00:00:00+09:00');
+  const midnight = Date.parse(day.date + "T00:00:00+09:00");
   const current = Math.floor((now.getTime() - midnight) / 60000);
   const estimates = predictBlocks(day, reports, current);
   if (!estimates.rows.length) return estimates;
@@ -50,10 +50,10 @@ export function train(day, settings, reports = [], now = new Date()) {
     deadline === null ||
     ![walk, buffer].every((n) => Number.isInteger(n) && n >= 0)
   ) {
-    return unavailable('終電時刻と徒歩・余裕の分数を確認してください。');
+    return unavailable("終電時刻と徒歩・余裕の分数を確認してください。");
   }
   if (current >= deadline)
-    return unavailable('この営業日の終電時刻を過ぎています。');
+    return unavailable("この営業日の終電時刻を過ぎています。");
 
   let last = null;
   const rows = estimates.rows.map(({ block, call, bowl }) => {
@@ -68,13 +68,13 @@ export function train(day, settings, reports = [], now = new Date()) {
 // Shared with the Worker. No user-specific train times or walking speeds.
 export function blockForecast(day, reports, now) {
   if (
-    day.status === 'closed' ||
-    day.status === 'ended' ||
-    day.signupStatus === 'free'
+    day.status === "closed" ||
+    day.status === "ended" ||
+    day.signupStatus === "free"
   )
     return [];
   const current = Math.floor(
-    (+now - Date.parse(day.date + 'T00:00:00+09:00')) / 60000,
+    (+now - Date.parse(day.date + "T00:00:00+09:00")) / 60000,
   );
   return predictBlocks(day, reports, current).rows;
 }
@@ -82,11 +82,11 @@ function predictBlocks(day, reports, current) {
   const calls = (day.calls ?? []).slice().sort((a, b) => a.minute - b.minute);
   const latest = calls.at(-1);
   if (!latest && !Number.isInteger(day.start)) {
-    return unavailable('開店時刻または呼び出しが分かると試算できます。');
+    return unavailable("開店時刻または呼び出しが分かると試算できます。");
   }
   if (calls.some((c, i) => i > 0 && c.block < calls[i - 1].block)) {
     return unavailable(
-      'ブロックが一巡した可能性があります。最新の呼び出しをご確認ください。',
+      "ブロックが一巡した可能性があります。最新の呼び出しをご確認ください。",
     );
   }
 
@@ -121,24 +121,24 @@ function predictBlocks(day, reports, current) {
   }
   if (!rows.length)
     return unavailable(
-      '予測できる次の枠がありません。最新の案内をご確認ください。',
+      "予測できる次の枠がありません。最新の案内をご確認ください。",
     );
 
   const signup =
-    day.signupStatus === 'closed' ? '記帳終了・記帳済みの方向け。' : '';
-  const anchor = latest ? latest.block + '呼出後' : '開店から';
+    day.signupStatus === "closed" ? "記帳終了・記帳済みの方向け。" : "";
+  const anchor = latest ? latest.block + "呼出後" : "開店から";
   return {
     last: null,
     rows,
     note:
       signup +
       anchor +
-      '約' +
+      "約" +
       pace +
-      '分刻み、着丼まで' +
+      "分刻み、着丼まで" +
       wait +
-      '分＋食事' +
+      "分＋食事" +
       t.meal +
-      '分で試算。枠の有無や乗車は保証されません。',
+      "分で試算。枠の有無や乗車は保証されません。",
   };
 }

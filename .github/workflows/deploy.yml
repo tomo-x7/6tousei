@@ -26,6 +26,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci
+      - run: npm run fmt:check
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - name: Check current main revision

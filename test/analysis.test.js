@@ -2,7 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { hintsFor, analyzeNext, decoded, policy } from "../apps/worker/src/analysis.js";
+import {
+  hintsFor,
+  analyzeNext,
+  decoded,
+  policy,
+} from "../apps/worker/src/analysis.js";
 
 test("料理名と時刻は本文から検証し、未知のキーや型を拒否", () => {
   assert.deepEqual(
