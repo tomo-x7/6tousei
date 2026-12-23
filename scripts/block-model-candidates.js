@@ -1,3 +1,9 @@
+import {
+  advanceFastPace,
+  paceRegimeWait,
+  updateFastPace,
+} from "../packages/train/pace-regime.js";
+
 // Offline model families for the block-call walk-forward benchmark.
 export const mean = (values) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -39,38 +45,17 @@ export function paceStates(rates) {
     changePoint += (shift ? 0.44 : 0.1) * residual;
     if (shift) above = below = 0;
 
-    const mass = (center, width) =>
-      Math.exp(-0.5 * ((value - center) / width) ** 2) / width;
-    const priorFast = 0.12 + 0.76 * fast;
-    const fastLikelihood = priorFast * mass(17, 9);
-    fast = fastLikelihood / (fastLikelihood + (1 - priorFast) * mass(30, 12));
+    fast = updateFastPace(fast, rate);
   }
   return { ewma, kalman, changePoint, fast };
 }
 
 // Forecast the unobserved waiting interval with a two-regime duration mixture.
 export function hiddenRegime(row) {
-  let fast = 0.12 + 0.76 * row.states.fast;
-  const weights = [];
-  let fastMass = 0;
-  let slowMass = 0;
-  const lower = Math.floor(row.age) + 1;
-  const upper = Math.max(lower + 30, 80);
-  for (let delay = lower; delay <= upper; delay++) {
-    const a = (fast * Math.exp(-0.5 * ((delay - 17) / 9) ** 2)) / 9;
-    const b = ((1 - fast) * Math.exp(-0.5 * ((delay - 30) / 12) ** 2)) / 12;
-    fastMass += a;
-    slowMass += b;
-    weights.push(a + b);
-  }
-  const mass = fastMass + slowMass;
-  if (!mass) return (row.horizon - 1) * 24;
-  let half = mass / 2;
-  const median = weights.findIndex((weight) => (half -= weight) <= 0);
-  let remaining = lower + median - row.age;
-  fast = fastMass / mass;
+  let { remaining, fast } = paceRegimeWait(row.states.fast, row.age);
+  if (fast == null) return (row.horizon - 1) * 24;
   for (let i = 1; i < row.horizon; i++) {
-    fast = 0.12 + 0.76 * fast;
+    fast = advanceFastPace(fast);
     remaining += 17 * fast + 30 * (1 - fast);
   }
   return remaining;

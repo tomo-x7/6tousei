@@ -13,10 +13,10 @@ const midnight = (date) => Date.parse(date + "T00:00:00+09:00");
 const accounts = ["menya6tousei", "oyobidashi6star"];
 const originHours = [9, 12, 15, 18, 21, 23];
 
-function snapshotEligible(actual, value, context, elapsed) {
+function snapshotEligible(actual, value, context, elapsed, includePastTargets) {
   return (
     actual.open &&
-    (actual.start == null || actual.start > elapsed) &&
+    (includePastTargets || actual.start == null || actual.start > elapsed) &&
     (context.open == null ||
       actual.start == null ||
       context.open >= evening === actual.start >= evening) &&
@@ -25,7 +25,16 @@ function snapshotEligible(actual, value, context, elapsed) {
   );
 }
 
-export function timingReplay(input, labels) {
+export function timingReplay(
+  input,
+  labels,
+  fixedHours = originHours,
+  {
+    useCallOpening = false,
+    prepOffsets = [0],
+    includePastTargets = false,
+  } = {},
+) {
   const lastPost = input.reduce(
     (latest, p) => Math.max(latest, Date.parse(p.createdAt)),
     0,
@@ -57,7 +66,7 @@ export function timingReplay(input, labels) {
   };
   for (const date of targets.keys()) {
     const at = midnight(date);
-    for (const hour of originHours) addOrigin(at + hour * HOUR, "fixed");
+    for (const hour of fixedHours) addOrigin(at + hour * HOUR, "fixed");
     for (let offset = 1; offset <= 6; offset++)
       addOrigin(at - offset * DAY + 12 * HOUR, "future");
   }
@@ -79,7 +88,13 @@ export function timingReplay(input, labels) {
       continue;
     prepDays.set(date, Math.min(prepOrigin, prepDays.get(date) ?? Infinity));
   }
-  for (const at of prepDays.values()) addOrigin(at, "prepEvent");
+  for (const at of prepDays.values()) {
+    for (const offset of prepOffsets) {
+      const shifted = at + offset * 60_000;
+      if (serviceDate(shifted) === serviceDate(at))
+        addOrigin(shifted, "prepEvent");
+    }
+  }
 
   const feeds = accounts.map((account) =>
     data.posts.filter((p) => p.account === account),
@@ -97,9 +112,10 @@ export function timingReplay(input, labels) {
     const parsed = new Map();
     const forecastDays = forecast(visible, new Date(at), {
       timingModel: timingCandidate,
+      useCallOpening,
       onTimingFeatures(
         date,
-        { day, minute, open, signup, prep, wantsSignup },
+        { day, minute, open, signup, prep, prepByRules, prepSeen, wantsSignup },
         history,
         afterMorning,
       ) {
@@ -113,6 +129,8 @@ export function timingReplay(input, labels) {
           open,
           signup,
           prep,
+          prepByRules,
+          prepSeen,
           wantsSignup,
           past,
           afterMorning,
@@ -132,13 +150,17 @@ export function timingReplay(input, labels) {
       if (
         !actual ||
         !context ||
-        !snapshotEligible(actual, value, context, elapsed)
+        !snapshotEligible(actual, value, context, elapsed, includePastTargets)
       )
         continue;
       const timing = {
         start: context.open == null ? actual.start : null,
         signup:
-          context.wantsSignup && actual.signup > elapsed ? actual.signup : null,
+          context.wantsSignup &&
+          actual.signup != null &&
+          (includePastTargets || actual.signup > elapsed)
+            ? actual.signup
+            : null,
       };
       if (timing.start == null && timing.signup == null) continue;
       const state =
@@ -149,6 +171,7 @@ export function timingReplay(input, labels) {
             : value.status === "open"
               ? "announced"
               : "unannounced";
+      const firstCalls = actual.calls.filter(({ block }) => block === "A");
       rows.push({
         targetDay: context.day,
         originDay: context.day - horizon,
@@ -165,6 +188,16 @@ export function timingReplay(input, labels) {
         open: context.open,
         signup: context.signup,
         prep: context.prep,
+        prepByRules: context.prepByRules ?? false,
+        prepSeen: !horizon && (prepDays.get(value.date) ?? Infinity) <= at,
+        observedPrep: context.prepSeen ?? false,
+        hasA: value.calls.some(({ block }) => block === "A"),
+        hasCalls: value.calls.length > 0,
+        wantsSignup: context.wantsSignup,
+        sameDayShopPost: visible.some(
+          (p) =>
+            p.account === accounts[0] && serviceDate(p.ms) === serviceDate(at),
+        ),
         afterMorning: context.afterMorning,
         labels: timing,
         baseline: { start: value.start, signup: value.signup },
@@ -172,12 +205,17 @@ export function timingReplay(input, labels) {
           open: actual.openEvidence,
           start: actual.startEvidence,
           signup: actual.signupEvidence,
+          startApproximate:
+            actual.start != null && actual.startEvidence !== "manual",
+          referenceFirstA:
+            firstCalls.length === 1 ? firstCalls[0].minute : null,
         },
         past: context.past,
       });
     }
   }
   return {
+    useCallOpening,
     rows,
     outcomes: [...targets.values()].map((d) => ({
       day: midnight(d.date) / DAY + 9 / 24,
@@ -192,15 +230,26 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const [input, output, labels] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const prePrep = args.includes("--pre-prep");
+  const [input, output, labels] = args.filter((arg) => !arg.startsWith("--"));
   if (!input || !output) {
     console.error(
-      "node scripts/timing-replay.js HISTORY.json PRIVATE_REPLAY.json [LABELS.json]",
+      "node scripts/timing-replay.js HISTORY.json PRIVATE_REPLAY.json [LABELS.json] [--hourly|--pre-prep]",
     );
     process.exitCode = 1;
   } else {
     const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-    const replay = timingReplay(read(input), labels ? read(labels) : undefined);
+    const replay = timingReplay(
+      read(input),
+      labels ? read(labels) : undefined,
+      prePrep
+        ? [8, 10, 12, 14, 16, 18, 19, 20, 21, 22, 23, 24, 25]
+        : args.includes("--hourly")
+          ? [18, 19, 20, 21, 22, 23, 24, 25]
+          : undefined,
+      { useCallOpening: prePrep },
+    );
     writeFileSync(output, JSON.stringify(replay), { mode: 0o600 });
     console.log(
       JSON.stringify({

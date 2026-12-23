@@ -43,6 +43,80 @@ function Evidence({ day }) {
   );
 }
 
+function TimingDistributions({ values }) {
+  if (!values) return null;
+  const charts = [
+    ["開店", values.start],
+    ["記帳", values.signup],
+  ].filter(([, value]) => value);
+  if (!charts.length) return null;
+
+  const peak = Math.max(0.01, ...charts.flatMap(([, value]) => value.bins));
+  return (
+    <details className="timing-distributions">
+      <summary>
+        準備投稿前の時間帯別の見込み
+        <ChevronDown className="chevron" size={16} aria-hidden="true" />
+      </summary>
+      {charts.map(
+        ([
+          label,
+          { from, to, bins, samples, firstMinute, binMinutes, likelyHours },
+        ]) => (
+          <figure key={label} className="timing-distribution">
+            <figcaption>
+              <strong>{label}</strong>の目安 {time(from)}〜{time(to)}
+              <small>（過去{samples}日）</small>
+            </figcaption>
+            <div
+              className="timing-bars"
+              role="list"
+              aria-label={label + "の時間帯別の見込み"}
+            >
+              {bins.map((share, index) => {
+                const at = firstMinute + index * binMinutes;
+                const likely = likelyHours.some(
+                  (range) => at >= range.from && at < range.to,
+                );
+                const text =
+                  time(at) +
+                  "〜" +
+                  time(at + binMinutes) +
+                  " " +
+                  Math.round(share * 100) +
+                  "%";
+                return (
+                  <span key={at} role="listitem" title={text} aria-label={text}>
+                    <i
+                      className={likely ? "likely" : undefined}
+                      style={{
+                        height: Math.max(1, (100 * share) / peak) + "%",
+                      }}
+                    />
+                  </span>
+                );
+              })}
+            </div>
+            <div className="timing-axis" aria-hidden="true">
+              {["06時", "12時", "18時", "24時", "30時"].map((label) => (
+                <span key={label}>{label}</span>
+              ))}
+            </div>
+            {likelyHours.length > 0 && (
+              <small>
+                集中する時間帯{" "}
+                {likelyHours
+                  .map((range) => time(range.from) + "〜" + time(range.to))
+                  .join(" ／ ")}
+              </small>
+            )}
+          </figure>
+        ),
+      )}
+    </details>
+  );
+}
+
 function Today({ day, now }) {
   const latest = day.calls.at(-1);
   return (
@@ -79,6 +153,12 @@ function Today({ day, now }) {
             <TimeValue minutes={day.start} estimated={day.estimatedStart} />
             {day.end != null && " – " + time(day.end)}
           </dd>
+          {day.startRange && (
+            <dd className="timing-range">
+              準備投稿後の目安 {time(day.startRange.from)}〜
+              {time(day.startRange.to)}
+            </dd>
+          )}
         </div>
         {latest && (
           <div>
@@ -91,6 +171,7 @@ function Today({ day, now }) {
       </dl>
       <div className="today-details">
         {day.menu && <p className="today-menu">{day.menu}</p>}
+        <TimingDistributions values={day.timingDistributions} />
         {(day.reason || day.links.length > 0) && (
           <details className="today-evidence">
             <summary>

@@ -1,4 +1,5 @@
 import { callPace, projectCallTimes } from "./call-model.js";
+import { nextCallPoint, nextCallTuning } from "./next-call.js";
 
 // 初期値の出典と見直し方法は docs/train.md を参照。
 export const trainTuning = Object.freeze({
@@ -36,7 +37,13 @@ function estimateWait(calls, reports, date, current) {
   return Math.max(trainTuning.callToBowl, upperMedian);
 }
 
-export function train(day, settings, reports = [], now = new Date()) {
+export function train(
+  day,
+  settings,
+  reports = [],
+  now = new Date(),
+  { useNextCall = nextCallTuning.enabled } = {},
+) {
   if (day.status === "closed") return unavailable("休業のため試算できません。");
   if (day.status === "ended")
     return unavailable("この回の営業は終了しました。");
@@ -45,7 +52,7 @@ export function train(day, settings, reports = [], now = new Date()) {
 
   const midnight = Date.parse(day.date + "T00:00:00+09:00");
   const current = Math.floor((now.getTime() - midnight) / 60000);
-  const estimates = predictBlocks(day, reports, current);
+  const estimates = predictBlocks(day, reports, current, useNextCall);
   if (!estimates.rows.length) return estimates;
   const deadline = trainMinute(settings.train);
   const walk = Number(settings.walk);
@@ -73,7 +80,12 @@ export function train(day, settings, reports = [], now = new Date()) {
 }
 
 // Shared with the Worker. No user-specific train times or walking speeds.
-export function blockForecast(day, reports, now) {
+export function blockForecast(
+  day,
+  reports,
+  now,
+  { useNextCall = nextCallTuning.enabled } = {},
+) {
   if (
     day.status === "closed" ||
     day.status === "ended" ||
@@ -83,9 +95,9 @@ export function blockForecast(day, reports, now) {
   const current = Math.floor(
     (+now - Date.parse(day.date + "T00:00:00+09:00")) / 60000,
   );
-  return predictBlocks(day, reports, current).rows;
+  return predictBlocks(day, reports, current, useNextCall).rows;
 }
-function predictBlocks(day, reports, current) {
+function predictBlocks(day, reports, current, useNextCall) {
   const ordered = (day.calls ?? []).slice().sort((a, b) => a.minute - b.minute);
   const calls = ordered.filter(
     (call, i) => i === 0 || call.block !== ordered[i - 1].block,
@@ -114,11 +126,15 @@ function predictBlocks(day, reports, current) {
   const rows = [];
   for (let i = next; i < end; i++) {
     const offset = i - next;
-    const { call, lateCall } = projections[offset] ?? {
+    const { call: baseline, lateCall } = projections[offset] ?? {
       call: Math.max(current, day.start) + offset * pace,
       lateCall: null,
     };
-    if (Number.isInteger(day.end) && call >= day.end) break;
+    if (Number.isInteger(day.end) && baseline >= day.end) break;
+    const call =
+      useNextCall && latest && offset === 0
+        ? nextCallPoint(calls, current, projections, day.end)
+        : baseline;
     rows.push({ block: alphabet[i], call, bowl: call + wait, lateCall });
   }
   if (!rows.length)

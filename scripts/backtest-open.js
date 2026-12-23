@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { forecast } from "../apps/worker/src/forecast.js";
+import { forecast, outcomes } from "../apps/worker/src/forecast.js";
 import {
   evidenceHours,
   openSignal,
@@ -38,9 +38,51 @@ const dateAt = (ms) => new Date(ms + 3 * hourMs).toISOString().slice(0, 10);
 const localMidnight = (date) => Date.parse(date + "T00:00:00+09:00");
 const round = (value) => Number(value.toFixed(5));
 
+function recentRegime(posts, at) {
+  const date = dateAt(at);
+  const activity = new Set();
+  const earliest = [at, at];
+  let activitySources = 0;
+  for (const post of posts) {
+    const day = dateAt(post.ms);
+    const source = Number(post.account === "oyobidashi6star");
+    earliest[source] = Math.min(earliest[source], post.ms);
+    activity.add(day);
+    if (day === date) activitySources |= 1 << source;
+  }
+  const coveredAfter = dateAt(Math.max(...earliest));
+  const confirmed = new Map(
+    outcomes(posts, new Date(at)).map((r) => [r.date, r.open]),
+  );
+  let busy = 0.5;
+  const midnight = localMidnight(date);
+  for (let age = 28; age > 0; age--) {
+    const past = dateAt(midnight - age * dayMs + 6 * hourMs);
+    busy = 0.5 + 0.86 * (busy - 0.5);
+    const open =
+      confirmed.get(past) ??
+      (past > coveredAfter && !activity.has(past) ? false : null);
+    if (open == null) continue;
+    const high = busy * (open ? 0.82 : 0.18);
+    const low = (1 - busy) * (open ? 0.34 : 0.66);
+    busy = high / (high + low);
+  }
+  return {
+    activitySources,
+    regimePrior: 0.34 + 0.48 * (0.5 + 0.86 * (busy - 0.5)),
+  };
+}
+
 // Replay the same per-account caps as the dashboard. The attachment lacks ingestion
 // timestamps; when a private export includes them, honor both ingestion and analysis.
-function snapshots(posts, byDate, from, to) {
+function snapshots(
+  posts,
+  byDate,
+  from,
+  to,
+  hours = evidenceHours,
+  includeRegime = false,
+) {
   const rows = [];
   const feeds = ["menya6tousei", "oyobidashi6star"].map((account) =>
     posts.filter((p) => p.account === account).sort((a, b) => b.ms - a.ms),
@@ -50,7 +92,7 @@ function snapshots(posts, byDate, from, to) {
     midnight <= localMidnight(to);
     midnight += dayMs
   ) {
-    for (const hour of evidenceHours) {
+    for (const hour of hours) {
       const at = midnight + hour * hourMs;
       const visible = feeds.flatMap((feed, i) =>
         feed
@@ -84,7 +126,10 @@ function snapshots(posts, byDate, from, to) {
           openingLabel: label.start,
           y: Number(label.open),
           source: label.openEvidence,
-          context: state.context,
+          context:
+            includeRegime && !horizon && state.context
+              ? { ...state.context, ...recentRegime(visible, at) }
+              : state.context,
           baseline: day.score == null ? null : day.score / 100,
         });
       }
@@ -151,7 +196,10 @@ const score = (row, model) =>
       ) / 100
     : row.baseline;
 
-export function openingReplay(input, { from, to, excluded = [], labels = [] }) {
+export function openingReplay(
+  input,
+  { from, to, excluded = [], labels = [], hours, includeRegime },
+) {
   const data = buildForecastData(input, {
     labels,
     noPostCoverage: { from, to, excluded },
@@ -161,6 +209,8 @@ export function openingReplay(input, { from, to, excluded = [], labels = [] }) {
     new Map(data.days.map((day) => [day.date, day])),
     from,
     to,
+    hours,
+    includeRegime,
   ).map((row) => ({
     ...row,
     current: row.horizon === 0 ? score(row, todayOpenModel) : row.baseline,

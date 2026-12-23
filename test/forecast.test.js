@@ -321,3 +321,141 @@ test("過去の準備時刻もAIで選択し、後から来た無関係な投稿
   assert.equal(d.start, 1110);
   assert.match(d.reason, /30分（1回）/);
 });
+
+test("店の開店・記帳時刻の前置表記、午前午後とおおよその時刻を読む", () => {
+  const posts = [
+    post("12-19T18:00", "記帳開始は午後11時半頃。開店予定は午前12時半前後。"),
+  ];
+  const now = at("12-19T18:30");
+  const [day] = forecast(posts, now);
+  assert.equal(day.signup, 1410);
+  assert.equal(day.start, 1470);
+  assert.equal(day.estimatedSignup, false);
+  assert.equal(day.estimatedStart, false);
+  const [label] = outcomes(posts, now, { metadata: true });
+  assert.equal(label.signupApproximate, true);
+  assert.equal(label.startApproximate, true);
+
+  const [range] = forecast(
+    [post("12-19T19:00", "午後11時半〜翌午前2時まで営業します")],
+    at("12-19T19:01"),
+  );
+  assert.equal(range.start, 1410);
+  assert.equal(range.end, 1560);
+});
+
+test("同じ営業日の連続した二枠を同時刻に呼出し、別日の予定から呼出を作らない", () => {
+  const posts = [
+    post("12-19T23:59", "Ａ と Ｂ の方、どうぞ！", true),
+    post("12-20T00:17", "Ｃ の方 、 お並びください", true),
+    post("12-20T00:19", "明日はＤの方どうぞ", true),
+  ];
+  const [day, tomorrow] = forecast(posts, at("12-20T00:20"));
+  assert.deepEqual(day.calls, [
+    { block: "A", minute: 1439 },
+    { block: "B", minute: 1439 },
+    { block: "C", minute: 1457 },
+  ]);
+  assert.deepEqual(tomorrow.calls, []);
+});
+
+test("今日の休業を、別の文にある翌日の話題から区別する", () => {
+  const posts = [
+    post("12-19T19:00", "本日はお休みです。\n明日は営業を検討中です。"),
+  ];
+  const [day] = forecast(posts, at("12-19T19:01"));
+  assert.equal(day.status, "closed");
+});
+
+test("記帳後の翌日付の夜営業と当夜の訂正を同じ回にまとめる", () => {
+  const signup = post("12-22T21:33", "記帳開始です");
+  const schedule = post("12-22T22:57", "12/23\n23:15〜6:00\n醤油らーめん");
+  const correction = post("12-22T23:22", "訂正。\n\n23:30〜100食くらい");
+  const posts = [correction, schedule, signup];
+  const before = forecast(posts, at("12-22T23:20"));
+  assert.equal(before[1].start, 1395);
+  const [today, tomorrow] = forecast(posts, at("12-23T03:00"));
+  assert.equal(today.signup, 1293);
+  assert.equal(today.start, 1410);
+  assert.equal(today.menu, "醤油らーめん");
+  assert.equal(today.end, 1800);
+  assert.equal(tomorrow.status, "unknown");
+  assert.deepEqual(tomorrow.links, []);
+  const history = outcomes(posts, at("12-24T12:00"), { metadata: true });
+  assert.deepEqual(
+    history.map((d) => [d.date, d.start]),
+    [["2026-12-22", 1410]],
+  );
+  const next = post("12-23T10:00", "12/23 11:00〜14:00");
+  assert.equal(forecast([...posts, next], at("12-23T10:01"))[0].start, 660);
+});
+
+test("明示的な翌日予告や別の時間帯の案内は当夜の訂正に巻き込まない", () => {
+  for (const text of [
+    "明日 23:15〜6:00",
+    "12/23 12:00〜15:00",
+    "12/23 23:15〜6:00\n明日の営業です",
+  ]) {
+    const posts = [
+      post("12-22T21:33", "記帳開始です"),
+      post("12-22T22:57", text),
+      post("12-22T23:22", "訂正。23:30〜"),
+    ];
+    assert.equal(forecast(posts, at("12-22T23:23"))[1].status, "open");
+  }
+});
+
+test("夜の訂正は途中の雑談を飛ばし、時刻変更を閉店と取り違えない", () => {
+  for (const [body, start] of [
+    ["すみません、23時半に変更します", 1410],
+    ["23:15から23:30に変更", 1410],
+    ["23:15 → 23:45", 1425],
+    ["時間修正、0時から", 1440],
+    ["日付間違えました。本日です", 1395],
+  ]) {
+    const posts = [
+      post("12-22T21:33", "記帳開始です"),
+      post("12-22T22:57", "12/23 23:15〜6:00\n醤油らーめん"),
+      post("12-22T23:00", "寒いので暖かくしてどうぞ"),
+      post("12-22T23:08", body),
+    ];
+    const [today, tomorrow] = forecast(posts, at("12-23T01:20"), {
+      useAI: false,
+    });
+    assert.equal(today.start, start, body);
+    assert.equal(today.end, 1800, body);
+    assert.equal(today.menu, "醤油らーめん");
+    assert.equal(tomorrow.status, "unknown", body);
+  }
+});
+
+test("AIによる訂正の紐付けは対象IDと本文の時刻を照合し、別日の予定や記帳は除外", () => {
+  const signup = post("12-22T21:33", "記帳開始です");
+  const original = post("12-22T22:57", "12/23 23:15〜6:00");
+  const body = "やっぱり23:40でお願いします";
+  function run(
+    text = body,
+    correctsId = original.id,
+    start = "23:40",
+    useAI = true,
+  ) {
+    const change = {
+      ...post("12-22T23:01", text),
+      hints: { correctsId, start },
+    };
+    return forecast([change, original, signup], at("12-22T23:02"), { useAI });
+  }
+  assert.equal(run()[0].start, 1420);
+  assert.equal(run()[1].status, "unknown");
+  assert.equal(run(body, signup.id)[1].status, "open");
+  assert.equal(run(body, original.id, "23:50")[1].status, "open");
+  assert.equal(run(body, original.id, "23:40", false)[1].status, "open");
+  for (const text of [
+    "明日は23:40に変更",
+    "記帳は23:40に訂正",
+    "閉店は23:40に変更",
+    "23:40からに変更しますか？",
+  ]) {
+    assert.equal(run(text)[1].status, "open", text);
+  }
+});

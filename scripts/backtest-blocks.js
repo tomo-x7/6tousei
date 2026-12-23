@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { callBlocksAt } from "../apps/worker/src/forecast.js";
 import {
   blockIndex,
   callPace,
@@ -8,9 +9,15 @@ import {
 } from "../packages/train/call-model.js";
 import { trainTuning } from "../packages/train/index.js";
 
-const blockCall =
+const legacyCallPattern =
   /(?:^|[^a-z])([a-z])(?:の)?(?:方|かた|ブロック)(?:も|は)?(?:どうぞ|お並び|お越し)/i;
-const unrelated = /^(?:@|RT |昨日)|催事|出店|通販|宅麺/;
+const legacyIgnore = /^(?:@|RT |昨日)|催事|出店|通販|宅麺/;
+function legacyBlocks(text) {
+  const body = text.normalize("NFKC").trim();
+  const match = !legacyIgnore.test(body) && body.match(legacyCallPattern);
+  return match ? [match[1].toUpperCase()] : [];
+}
+
 const minuteMs = 60_000;
 const dayMs = 24 * 60 * minuteMs;
 const snapshots = [0, 10, 20, 30];
@@ -18,7 +25,7 @@ const initialDays = 10;
 const percentile = (sorted, probability) =>
   sorted[Math.ceil(sorted.length * probability) - 1] ?? null;
 
-export function collectSessions(posts) {
+export function collectSessions(posts, { legacyParser = false } = {}) {
   if (!Array.isArray(posts))
     throw Error("履歴は JSON 配列で指定してください。");
   const days = new Map();
@@ -36,9 +43,10 @@ export function collectSessions(posts) {
     newest = Math.max(newest, serviceDay);
     if (post.account !== "oyobidashi6star" || seen.has(post.id)) continue;
     seen.add(post.id);
-    const body = post.text.normalize("NFKC").trim();
-    const match = !unrelated.test(body) && body.match(blockCall);
-    if (!match) continue;
+    const blocks = legacyParser
+      ? legacyBlocks(post.text)
+      : callBlocksAt(post.text, post.ms);
+    if (!blocks.length) continue;
     const minute =
       Math.floor((post.ms + 9 * 60 * minuteMs) / minuteMs) -
       serviceDay * 24 * 60;
@@ -54,9 +62,8 @@ export function collectSessions(posts) {
       Math.floor((seenAt + 9 * 60 * minuteMs) / minuteMs) -
       serviceDay * 24 * 60;
     if (!days.has(serviceDay)) days.set(serviceDay, []);
-    days
-      .get(serviceDay)
-      .push({ block: match[1].toUpperCase(), minute, visibleMinute });
+    for (const block of blocks)
+      days.get(serviceDay).push({ block, minute, visibleMinute });
     postsWithCall++;
   }
   // Include complete dates with a single forward sequence of letters.

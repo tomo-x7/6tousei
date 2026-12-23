@@ -159,8 +159,11 @@ export async function audit(db, days = 7, now = Date.now()) {
         truth.start >= tuning.eveningHour * 60
       )
         continue;
-      if (d.estimatedStart)
+      if (d.estimatedStart) {
         compare(d.date, ahead, "start", d.start, truth.start);
+        if (d.startSource === "firstCall")
+          compare(d.date, ahead, "startAfterA", d.start, truth.start);
+      }
       if (d.estimatedSignup)
         compare(d.date, ahead, "signup", d.signup, truth.signup);
     }

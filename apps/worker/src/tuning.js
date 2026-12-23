@@ -1,5 +1,5 @@
 // 変更時は docs/tuning.md の検証手順・変更記録も更新する。
-export const modelName = (useAI) => (useAI ? "v2-ai" : "v2-rules");
+export const modelName = (useAI) => (useAI ? "v7-ai" : "v7-rules");
 
 export const tuning = Object.freeze({
   rolloverHour: 6,
@@ -9,6 +9,7 @@ export const tuning = Object.freeze({
   unlikelyBelow: 40,
   priorPerOutcome: 2,
   eveningHour: 17,
+  correctionWindowMinutes: 60,
   signupLead: 40,
   prepSignupMinutes: 15,
   prepStartMinutes: 50,
@@ -31,6 +32,23 @@ export const todayOpenModel = Object.freeze({
   ],
 });
 export const maxOpenFeedAgeMinutes = 45;
+
+// P10/P90 signed opening errors from pre-October preparation episodes.
+// Reproduce with scripts/backtest-post-prep.js.
+export const prepOpeningRange = Object.freeze({
+  earliestPrep: tuning.eveningHour * 60,
+  lowerOffset: -45,
+  upperOffset: 60,
+});
+
+export const beforePrepDistribution = Object.freeze({
+  maxAge: tuning.historyDays,
+  halfLife: 21,
+  weekdayWeight: 1.5,
+  smoothing: 30,
+  pastHalfLife: 120,
+  minDays: 5,
+});
 
 export const timingCandidate = Object.freeze({
   time: Object.freeze({

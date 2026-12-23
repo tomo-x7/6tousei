@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { train } from "@rokutosei/train";
+import { blockForecast, train } from "@rokutosei/train";
 
 const day = {
   date: "2026-12-19",
@@ -103,4 +103,49 @@ test("同枠の再掲を無視し、終電の判定には呼出の遅い側を�
     safe: false,
   });
   assert.equal(predict({ calls }, { train: "22:13" }).last, "B");
+});
+
+test("次枠の補正で遅い側の時刻、後続枠、終了時刻の表示制限を変えない", () => {
+  const calls = [{ block: "A", minute: 1260 }];
+  const current = new Date("2026-12-19T21:35:00+09:00");
+  const session = { ...day, calls };
+  const baseline = blockForecast(session, [], current, { useNextCall: false });
+  const corrected = blockForecast(session, [], current, { useNextCall: true });
+  assert.notEqual(corrected[0].call, baseline[0].call);
+  assert.equal(corrected[0].lateCall, baseline[0].lateCall);
+  assert.ok(corrected[0].call <= corrected[1].call);
+  assert.deepEqual(corrected.slice(1), baseline.slice(1));
+  const before = train(session, settings, [], current, { useNextCall: false });
+  const after = train(session, settings, [], current, { useNextCall: true });
+  assert.equal(before.last, after.last);
+  assert.deepEqual(
+    before.rows.map((row) => row.safe),
+    after.rows.map((row) => row.safe),
+  );
+
+  const limited = { ...session, end: baseline[0].call };
+  assert.deepEqual(
+    blockForecast(limited, [], current, { useNextCall: true }),
+    [],
+  );
+  const justBeforeEnd = { ...session, end: baseline[0].call + 1 };
+  assert.equal(
+    blockForecast(justBeforeEnd, [], current, { useNextCall: true })[0].call,
+    baseline[0].call,
+  );
+});
+
+test("次枠補正の待ち時間帯と分位点がない場合のフォールバック", () => {
+  const calls = [{ block: "A", minute: 1260 }];
+  const session = { ...day, calls };
+  const at = (age) =>
+    new Date(Date.parse("2026-12-19T21:00:00+09:00") + age * 60_000);
+  const old = (age) =>
+    blockForecast(session, [], at(age), { useNextCall: false });
+  const next = (age) =>
+    blockForecast(session, [], at(age), { useNextCall: true });
+  assert.deepEqual(next(19), old(19));
+  assert.notEqual(next(25)[0].call, old(25)[0].call);
+  assert.equal(next(25)[0].lateCall, old(25)[0].lateCall);
+  assert.deepEqual(next(40), old(40));
 });

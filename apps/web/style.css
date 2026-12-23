@@ -265,6 +265,13 @@ svg {
   font-size: 0.65em;
 }
 
+.today-metrics .timing-range {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
 .today-details {
   margin-top: 11px;
 }
@@ -279,7 +286,8 @@ svg {
   margin-top: 2px;
 }
 
-.today-evidence summary {
+.today-evidence summary,
+.timing-distributions summary {
   display: inline-flex;
   gap: 7px;
   align-items: center;
@@ -290,8 +298,45 @@ svg {
   text-underline-offset: 3px;
 }
 
-.today-evidence summary:hover {
+.today-evidence summary:hover,
+.timing-distributions summary:hover {
   text-decoration: underline;
+}
+
+.timing-distribution {
+  margin: 6px 0 14px;
+  font-size: 13px;
+}
+
+.timing-bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  height: 54px;
+  margin-top: 7px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.timing-bars span {
+  display: flex;
+  align-items: end;
+  min-height: 0;
+}
+
+.timing-bars i {
+  width: 100%;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.timing-bars .likely {
+  background: var(--accent-fill);
+  box-shadow: none;
+}
+
+.timing-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
 }
 
 .evidence {

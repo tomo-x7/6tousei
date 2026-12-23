@@ -86,6 +86,63 @@ export const Probability = {
   },
 };
 
+const startDistribution = {
+  from: 17 * 60,
+  to: 20 * 60,
+  samples: 28,
+  firstMinute: 6 * 60,
+  binMinutes: 60,
+  bins: Array.from(
+    { length: 24 },
+    (_, index) => [0.08, 0.19, 0.37, 0.24, 0.12][index - 10] ?? 0,
+  ),
+  likelyHours: [{ from: 17 * 60, to: 20 * 60 }],
+};
+
+export const TimingDistributions = {
+  name: "準備投稿前の時間帯別の見込み",
+  args: {
+    data: {
+      ...data,
+      days: [
+        {
+          ...days[1],
+          date: days[0].date,
+          timingDistributions: {
+            start: startDistribution,
+            signup: {
+              ...startDistribution,
+              from: 16 * 60,
+              to: 19 * 60,
+              bins: [...startDistribution.bins.slice(1), 0],
+              likelyHours: [{ from: 16 * 60, to: 19 * 60 }],
+            },
+          },
+        },
+        ...days.slice(1),
+      ],
+    },
+  },
+};
+
+export const OpeningWindow = {
+  name: "準備投稿後の開店目安",
+  args: {
+    data: {
+      ...data,
+      days: [
+        {
+          ...days[1],
+          date: days[0].date,
+          startRange: { from: 17 * 60 + 30, to: 19 * 60 },
+          reason: "仕込みの投稿と過去の営業傾向からの推定です。",
+        },
+        ...days.slice(1),
+      ],
+    },
+  },
+};
+
 export const Loading = {
   name: "読み込み中",
   args: { data: null, refreshing: true },
