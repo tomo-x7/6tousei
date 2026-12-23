@@ -1,8 +1,9 @@
 :root {
   color-scheme: light;
-  --paper: #fff;
-  --ink: #24221f;
-  --accent: #a63828;
+  /* Radix Colors light scales: Mint 2, Slate 12, and Mint 11. */
+  --paper: #f2fbf9;
+  --ink: #1c2024;
+  --accent: #027864;
   background: var(--paper);
   color: var(--ink);
   font-family:
