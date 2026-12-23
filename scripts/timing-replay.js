@@ -13,10 +13,10 @@ const midnight = (date) => Date.parse(date + "T00:00:00+09:00");
 const accounts = ["menya6tousei", "oyobidashi6star"];
 const originHours = [9, 12, 15, 18, 21, 23];
 
-function snapshotEligible(actual, value, context, elapsed) {
+function snapshotEligible(actual, value, context, elapsed, includePastTargets) {
   return (
     actual.open &&
-    (actual.start == null || actual.start > elapsed) &&
+    (includePastTargets || actual.start == null || actual.start > elapsed) &&
     (context.open == null ||
       actual.start == null ||
       context.open >= evening === actual.start >= evening) &&
@@ -29,7 +29,11 @@ export function timingReplay(
   input,
   labels,
   fixedHours = originHours,
-  { useCallOpening = false, prepOffsets = [0] } = {},
+  {
+    useCallOpening = false,
+    prepOffsets = [0],
+    includePastTargets = false,
+  } = {},
 ) {
   const lastPost = input.reduce(
     (latest, p) => Math.max(latest, Date.parse(p.createdAt)),
@@ -111,7 +115,7 @@ export function timingReplay(
       useCallOpening,
       onTimingFeatures(
         date,
-        { day, minute, open, signup, prep, prepByRules, wantsSignup },
+        { day, minute, open, signup, prep, prepByRules, prepSeen, wantsSignup },
         history,
         afterMorning,
       ) {
@@ -126,6 +130,7 @@ export function timingReplay(
           signup,
           prep,
           prepByRules,
+          prepSeen,
           wantsSignup,
           past,
           afterMorning,
@@ -145,13 +150,17 @@ export function timingReplay(
       if (
         !actual ||
         !context ||
-        !snapshotEligible(actual, value, context, elapsed)
+        !snapshotEligible(actual, value, context, elapsed, includePastTargets)
       )
         continue;
       const timing = {
         start: context.open == null ? actual.start : null,
         signup:
-          context.wantsSignup && actual.signup > elapsed ? actual.signup : null,
+          context.wantsSignup &&
+          actual.signup != null &&
+          (includePastTargets || actual.signup > elapsed)
+            ? actual.signup
+            : null,
       };
       if (timing.start == null && timing.signup == null) continue;
       const state =
@@ -181,6 +190,7 @@ export function timingReplay(
         prep: context.prep,
         prepByRules: context.prepByRules ?? false,
         prepSeen: !horizon && (prepDays.get(value.date) ?? Infinity) <= at,
+        observedPrep: context.prepSeen ?? false,
         hasA: value.calls.some(({ block }) => block === "A"),
         hasCalls: value.calls.length > 0,
         wantsSignup: context.wantsSignup,

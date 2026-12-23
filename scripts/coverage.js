@@ -27,7 +27,8 @@ console.table(
   await read(
     `SELECT model,count(*) AS recentSnapshots,max(capturedAt) AS latestCapture,
      count(CASE WHEN json_type(days,'$[0].openProbability')='integer' THEN 1 END) AS withTodayProbability,
-     count(CASE WHEN json_type(days,'$[0].startRange')='object' THEN 1 END) AS withOpeningRange
+     count(CASE WHEN json_type(days,'$[0].startRange')='object' THEN 1 END) AS withOpeningRange,
+     count(CASE WHEN json_type(days,'$[0].timingWindows')='object' THEN 1 END) AS withPrePrepTiming
      FROM forecast_log WHERE capturedAt>=? AND model IN (?,?) GROUP BY model`,
     +now - day,
     modelName(true),
@@ -103,6 +104,7 @@ for (const [scope, posts] of Object.entries({
     timingModel: timingCandidate,
     useCallOpening: true,
     showPrepOpeningRange: true,
+    showBeforePrepDistribution: true,
   });
   console.table(
     days.map((d, index) => ({

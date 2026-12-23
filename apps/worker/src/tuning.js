@@ -1,5 +1,5 @@
 // 変更時は docs/tuning.md の検証手順・変更記録も更新する。
-export const modelName = (useAI) => (useAI ? "v6-ai" : "v6-rules");
+export const modelName = (useAI) => (useAI ? "v7-ai" : "v7-rules");
 
 export const tuning = Object.freeze({
   rolloverHour: 6,
@@ -39,6 +39,15 @@ export const prepOpeningRange = Object.freeze({
   earliestPrep: tuning.eveningHour * 60,
   lowerOffset: -45,
   upperOffset: 60,
+});
+
+export const beforePrepDistribution = Object.freeze({
+  maxAge: tuning.historyDays,
+  halfLife: 21,
+  weekdayWeight: 1.5,
+  smoothing: 30,
+  pastHalfLife: 120,
+  minDays: 5,
 });
 
 export const timingCandidate = Object.freeze({

@@ -10,6 +10,7 @@ export async function saveForecast(db, value, model, now) {
       start,
       startSource,
       startRange,
+      timingDistributions,
       signup,
       end,
       menu,
@@ -25,6 +26,16 @@ export async function saveForecast(db, value, model, now) {
       start,
       startSource,
       startRange,
+      timingWindows: timingDistributions
+        ? Object.fromEntries(
+            Object.entries(timingDistributions)
+              .filter(([, value]) => value)
+              .map(([key, { from, to, samples, likelyHours }]) => [
+                key,
+                { from, to, samples, likelyHours },
+              ]),
+          )
+        : undefined,
       signup,
       end,
       menu,

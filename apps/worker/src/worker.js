@@ -89,6 +89,7 @@ async function dashboard(db, useAI, since) {
       timingModel: timingCandidate,
       useCallOpening: true,
       showPrepOpeningRange: true,
+      showBeforePrepDistribution: true,
     }),
     sources,
     reports,

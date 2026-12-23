@@ -81,6 +81,79 @@ function Evidence({ day }) {
   );
 }
 
+function TimingDistributions({ values }) {
+  if (!values) return null;
+  const charts = [
+    ["開店", values.start],
+    ["記帳", values.signup],
+  ].filter(([, value]) => value);
+  const peak = Math.max(0.01, ...charts.flatMap(([, value]) => value.bins));
+  return (
+    <details className="timing-distributions">
+      <summary>準備投稿前の時間帯別の見込み</summary>
+      <p className="muted">営業・記帳があった過去の日をもとにした目安です。</p>
+      {charts.map(
+        ([
+          label,
+          { from, to, bins, samples, firstMinute, binMinutes, likelyHours },
+        ]) => (
+          <figure key={label} className="timing-distribution">
+            <figcaption>
+              <strong>{label}</strong>の目安 {time(from)}〜{time(to)}
+              <small>（過去{samples}日）</small>
+            </figcaption>
+            <div
+              className="timing-bars"
+              role="list"
+              aria-label={label + "の時間帯別の見込み"}
+            >
+              {bins.map((share, index) => {
+                const at = firstMinute + index * binMinutes;
+                const included = likelyHours.some(
+                  (range) => at >= range.from && at < range.to,
+                );
+                const text =
+                  time(at) +
+                  "〜" +
+                  time(at + binMinutes) +
+                  " " +
+                  Math.round(share * 100) +
+                  "%";
+                return (
+                  <span
+                    key={at}
+                    role="listitem"
+                    title={text}
+                    aria-label={text}
+                    className={included ? "likely" : undefined}
+                  >
+                    <i
+                      style={{
+                        height: Math.max(1, (100 * share) / peak) + "%",
+                      }}
+                    />
+                  </span>
+                );
+              })}
+            </div>
+            <div className="timing-axis" aria-hidden="true">
+              {["06時", "12時", "18時", "24時", "30時"].map((label) => (
+                <span key={label}>{label}</span>
+              ))}
+            </div>
+            <small>
+              集中する時間帯{" "}
+              {likelyHours
+                .map((range) => time(range.from) + "〜" + time(range.to))
+                .join(" ／ ")}
+            </small>
+          </figure>
+        ),
+      )}
+    </details>
+  );
+}
+
 function Today({ day, now }) {
   const latest = day.calls.at(-1);
   return (
@@ -123,6 +196,7 @@ function Today({ day, now }) {
             )}
           </div>
         </div>
+        <TimingDistributions values={day.timingDistributions} />
         <div className="menu">{day.menu || "メニュー未発表"}</div>
         {latest && (
           <strong>

@@ -1,6 +1,11 @@
-import { prepOpeningRange, tuning as t } from "./tuning.js";
+import {
+  beforePrepDistribution,
+  prepOpeningRange,
+  tuning as t,
+} from "./tuning.js";
 import { predictOpen } from "./open-model.js";
 import { predictTiming } from "./timing-model.js";
+import { eligibleBeforePrep, timingDistribution } from "./prep-distribution.js";
 
 const DAY = 86400000;
 const JST = 9 * 3600000;
@@ -396,6 +401,7 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
         ? empty()
         : prev;
     if (newSession && prev.status !== "unknown") d.earlier = prev;
+    if (preparing || prev?.prepSeen) d.prepSeen = true;
     days.set(day, d);
     // 呼出が続いても直近の開店告知をリンクから落とさない。
     const link = `https://x.com/${account}/status/${id}`;
@@ -564,6 +570,7 @@ export function forecast(
     openModel = null,
     useCallOpening = false,
     showPrepOpeningRange = false,
+    showBeforePrepDistribution = false,
     onOpenFeatures,
     onTimingFeatures,
   } = {},
@@ -640,6 +647,7 @@ export function forecast(
       preparing: prep,
       aiPrep,
       prepByRules,
+      prepSeen,
       schedule: _schedule,
       ai,
       earlier,
@@ -783,11 +791,37 @@ export function forecast(
       signup: result.signup,
       prep: active ? prep : null,
       prepByRules,
+      prepSeen: Boolean(prepSeen),
       wantsSignup: wantsSignup && result.signup === null,
       wantsMenu: !known && !d.menu && !ai?.menu,
       menuCache,
     };
     onTimingFeatures?.(result.date, timingContext, relevant, afterMorning);
+    if (
+      showBeforePrepDistribution &&
+      eligibleBeforePrep({
+        ...timingContext,
+        status: d.status,
+        hasCalls: d.calls.length > 0,
+        afterMorning,
+      })
+    ) {
+      const start = timingDistribution(
+        relevant,
+        timingContext,
+        "start",
+        beforePrepDistribution,
+      );
+      const signup = wantsSignup
+        ? timingDistribution(
+            relevant,
+            timingContext,
+            "signup",
+            beforePrepDistribution,
+          )
+        : null;
+      if (start || signup) result.timingDistributions = { start, signup };
+    }
     const estimate = predictTiming(relevant, timingContext, timingModel);
     if (estimate.start && result.start === null) {
       estimateStart(
