@@ -101,7 +101,7 @@ export function TrainView({ days, day, onSelectDate, reports, now }) {
       {result ? (
         <TrainResult {...result} />
       ) : (
-        <p className="notice" role="status">
+        <p className="notice" data-tone="danger" role="status">
           有効な時刻と0〜180分の値を入力してください。
         </p>
       )}

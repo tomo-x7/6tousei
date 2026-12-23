@@ -98,7 +98,7 @@ export function Dashboard({
       <main className="shell app-main" ref={mainRef} tabIndex="-1">
         <div role="status">
           {(error || (delayed.length > 0 && view !== "sources")) && (
-            <div className="notice">
+            <div className="notice" data-tone={error ? "danger" : undefined}>
               <CircleAlert size={20} aria-hidden="true" />
               <div>
                 {error ? (

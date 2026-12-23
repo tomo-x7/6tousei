@@ -1,10 +1,14 @@
 :root {
   color-scheme: light;
-  /* Radix Colors light scales: Mint 2, Slate 12, and Mint 11. */
-  --paper: #f2fbf9;
-  --ink: #1c2024;
-  --accent: #027864;
-  background: var(--paper);
+  /* GitHub Primer Light High Contrast, @primer/primitives 11.10.1. */
+  --canvas: #e6eaef; /* bgColor-muted */
+  --surface: #ffffff; /* bgColor-default, fgColor-onEmphasis */
+  --ink: #010409; /* fgColor-default */
+  --accent: #023b95; /* fgColor-accent */
+  --accent-fill: #0349b4; /* bgColor-accent-emphasis, focus-outline-color */
+  --danger: #960d1e; /* fgColor-danger */
+  --attention: #603700; /* fgColor-attention */
+  background: var(--canvas);
   color: var(--ink);
   font-family:
     "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
@@ -51,7 +55,7 @@ summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [tabindex="0"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-fill);
   outline-offset: 3px;
 }
 
@@ -66,6 +70,7 @@ svg {
 
 .app-header {
   border-bottom: 1px solid var(--ink);
+  background: var(--surface);
 }
 
 .header-content {
@@ -132,7 +137,7 @@ svg {
 }
 
 .app-nav [aria-current="page"] {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--accent-fill);
 }
 
 .refresh {
@@ -424,16 +429,16 @@ details[open] > summary .chevron {
 .button {
   min-height: 44px;
   padding: 8px 15px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-fill);
   border-radius: 4px;
-  background: var(--accent);
-  color: var(--paper);
+  background: var(--accent-fill);
+  color: var(--surface);
   font-size: 13px;
   font-weight: 750;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--paper);
+  background: var(--surface);
   color: var(--accent);
 }
 
@@ -462,12 +467,16 @@ details[open] > summary .chevron {
 }
 
 .notice {
-  border-inline-start: 2px solid var(--accent);
+  border-inline-start: 2px solid currentColor;
   padding: 3px 0 3px 10px;
   margin-bottom: 19px;
-  color: var(--accent);
+  color: var(--attention);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.notice[data-tone="danger"] {
+  color: var(--danger);
 }
 
 .notice-link {
@@ -499,7 +508,7 @@ details[open] > summary .chevron {
   padding: 8px 10px;
   border: 1px solid var(--ink);
   border-radius: 4px;
-  background: var(--paper);
+  background: var(--surface);
   font-size: 16px;
   font-weight: 550;
 }
@@ -563,10 +572,13 @@ thead th {
   border-bottom: 1px solid var(--ink);
 }
 
+.form-error {
+  color: var(--danger);
+}
+
 .unsafe,
-.form-error,
 .feed-warning {
-  color: var(--accent);
+  color: var(--attention);
 }
 
 .submission-form {
@@ -689,7 +701,7 @@ thead th {
       calc(4px + env(safe-area-inset-bottom, 0px))
       max(8px, env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--ink);
-    background: var(--paper);
+    background: var(--surface);
   }
 
   .app-nav button {
@@ -703,7 +715,7 @@ thead th {
   }
 
   .app-nav [aria-current="page"] {
-    border-top-color: var(--accent);
+    border-top-color: var(--accent-fill);
   }
 
   .app-main {
