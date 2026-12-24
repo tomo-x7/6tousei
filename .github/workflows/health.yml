@@ -67,6 +67,9 @@ jobs:
           console.log("AI binding", bindings?.some(b => b.type === "ai" && b.name === "AI") ?? "unknown", settings?.status)
           await import("./scripts/coverage.js")
           for(const sql of [
+            `SELECT json_extract(analysis,'$.photoState') AS photoState,count(*) AS posts
+             FROM posts WHERE createdAt>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')
+             AND json_extract(analysis,'$.photoState') IS NOT NULL GROUP BY photoState`,
             `SELECT COALESCE((SELECT used FROM ai_budget WHERE day=date('now')),0) AS reservedToday,
              (SELECT count(*) FROM posts WHERE analysis IS NULL AND account='menya6tousei' AND createdAt>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-57 days')) AS pending57d,
              (SELECT max(analyzedAt) FROM posts) AS latestAnalysis,

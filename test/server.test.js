@@ -62,6 +62,7 @@ function memoryDB() {
   sqlite.exec(readFileSync("migrations/0004_observations.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0005_forecasts.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0006_report_retention.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0007_post_photo.sql", "utf8"));
   const db = {
     prepare(sql) {
       return {

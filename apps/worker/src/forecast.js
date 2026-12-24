@@ -262,7 +262,18 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
   for (const [index, post] of sorted.entries()) {
     const { account, id, text: body, ms, hints, firstSeenAt } = post;
     const shop = account === "menya6tousei";
-    if ((!shop && account !== "oyobidashi6star") || seen.has(id) || !body)
+    const photoPrep =
+      useAI &&
+      usePrep &&
+      shop &&
+      hints?.photoPrep === true &&
+      dayAt(ms) === dayAt(now) &&
+      now - ms <= t.prepWindowMinutes * 60000;
+    if (
+      (!shop && account !== "oyobidashi6star") ||
+      seen.has(id) ||
+      (!body && !photoPrep)
+    )
       continue;
     seen.add(id);
     const normalized = body.normalize("NFKC").trim();
@@ -336,6 +347,9 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       !negative.test(text) &&
       !anotherDay.test(text);
     const aiEligible = eligible && normalized === text;
+    const prev = days.get(day);
+    const photo =
+      photoPrep && aiEligible && (!prev || prev.status === "unknown");
     // Resolve each post independently. A false verdict is different from a missing verdict.
     const verdict =
       useAI && aiEligible && typeof hints?.preparing === "boolean"
@@ -357,6 +371,7 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       ended ||
       planned ||
       preparing ||
+      photo ||
       ai ||
       cancelPrep ||
       signupStatus ||
@@ -382,7 +397,6 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       )
         record.operationAt ??= ms;
     }
-    const prev = days.get(day);
     const fresh =
       planned || start !== null || signupStatus === "started" || preparing;
     const newSession =
@@ -433,7 +447,9 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       delete d.prepByRules;
       delete d.preparing;
       delete d.ai;
+      delete d.photoPrep;
     }
+    if (photo) d.photoPrep = true;
     if (ai) {
       d.ai ??= {};
       for (const key of ["start", "signup"]) {
@@ -648,6 +664,7 @@ export function forecast(
       aiPrep,
       prepByRules,
       prepSeen,
+      photoPrep,
       schedule: _schedule,
       ai,
       earlier,
@@ -710,6 +727,10 @@ export function forecast(
           Math.min(99, Math.round(100 * predictOpen(context, openModel))),
         );
     }
+    if (photoPrep && !i && !known && !active) {
+      result.score = Math.min(99, (result.score ?? 50) + t.photoPrepBoost);
+      if (modeledOpen) result.openProbability = result.score;
+    }
     result.outlook =
       result.score == null
         ? "告知待ち"
@@ -728,6 +749,8 @@ export function forecast(
         aiPrep ? "AIが準備と推定し上方補正" : "準備の投稿で上方補正",
       );
     if (active && known && aiPrep) reasons.push("準備時点はAI推定");
+    if (photoPrep && !i && !known && !active)
+      reasons.push("店舗の写真からAIが仕込みの可能性を推定");
     if (earlier)
       reasons.push(
         earlier.start !== null && earlier.start < evening

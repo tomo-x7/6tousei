@@ -1,5 +1,5 @@
 // 変更時は docs/tuning.md の検証手順・変更記録も更新する。
-export const modelName = (useAI) => (useAI ? "v7-ai" : "v7-rules");
+export const modelName = (useAI) => (useAI ? "v8-ai" : "v7-rules");
 
 export const tuning = Object.freeze({
   rolloverHour: 6,
@@ -16,6 +16,7 @@ export const tuning = Object.freeze({
   prepWindowMinutes: 240,
   prepWeight: 0.35,
   aiPrepWeight: 0.2,
+  photoPrepBoost: 5,
   roundMinutes: 5,
 });
 

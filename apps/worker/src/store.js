@@ -1,3 +1,5 @@
+import { normalizePhotoUrl } from "./sources.js";
+
 export const accounts = ["menya6tousei", "oyobidashi6star"];
 export function insert(
   db,
@@ -8,9 +10,18 @@ export function insert(
 ) {
   return db
     .prepare(
-      "INSERT OR IGNORE INTO posts(id,account,createdAt,text,provider,firstSeenAt,initial) VALUES(?,?,?,?,?,?,?)",
+      "INSERT OR IGNORE INTO posts(id,account,createdAt,text,provider,firstSeenAt,initial,photoUrl) VALUES(?,?,?,?,?,?,?,?)",
     )
-    .bind(p.id, p.account, p.createdAt, p.text, provider, firstSeenAt, initial);
+    .bind(
+      p.id,
+      p.account,
+      p.createdAt,
+      p.text,
+      provider,
+      firstSeenAt,
+      initial,
+      p.account === accounts[0] ? normalizePhotoUrl(p.photoUrl) : null,
+    );
 }
 // Record one logical attempt per provider, never the URL, credentials or response body.
 function failureKind(cause) {

@@ -65,6 +65,7 @@ test("90日より前の投稿もD1に保存し、再取り込みで重複させ�
     "0002_analysis",
     "0003_poll",
     "0004_observations",
+    "0007_post_photo",
   ])
     sqlite.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
   const db = {
@@ -81,7 +82,11 @@ test("90日より前の投稿もD1に保存し、再取り込みで重複させ�
     },
     batch: (ops) => ops.forEach((op) => op.run()),
   };
-  const rows = [p, { ...p, id: "12", createdAt: "2024-01-01T00:00:00.000Z" }];
+  const photoUrl = "https://pbs.twimg.com/media/sample?format=png&name=small";
+  const rows = [
+    p,
+    { ...p, id: "12", createdAt: "2024-01-01T00:00:00.000Z", photoUrl },
+  ];
   assert.deepEqual(await importPosts(db, rows, new Set()), {
     total: 2,
     inserted: 2,
@@ -97,6 +102,10 @@ test("90日より前の投稿もD1に保存し、再取り込みで重複させ�
       initial: null,
       analyzedAt: null,
     })),
+  );
+  assert.deepEqual(
+    await mergeHistory([{ ...rows[1], photoUrl: undefined }], [stored[0]]),
+    [rows[1]],
   );
   assert.deepEqual(
     await importPosts(db, rows, new Set(stored.map((post) => post.id))),

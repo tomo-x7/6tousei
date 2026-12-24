@@ -2,7 +2,11 @@ import { readFileSync, mkdirSync, writeFileSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { accounts, statusURL, insert } from "../apps/worker/src/store.js";
-import { fetchStatus, normalize } from "../apps/worker/src/sources.js";
+import {
+  fetchStatus,
+  normalize,
+  normalizePhotoUrl,
+} from "../apps/worker/src/sources.js";
 import { decoded } from "../apps/worker/src/analysis.js";
 import { database, close } from "./db.js";
 
@@ -56,7 +60,12 @@ export async function mergeHistory(existing, inputs, fetchOne = fetchStatus) {
         Math.abs(Date.parse(old.createdAt) - Date.parse(p.createdAt)) >= 1000)
     )
       throw Error("同じIDで内容が矛盾しています " + p.id);
-    if (!old || p.hints || p.firstSeenAt != null)
+    if (
+      !old ||
+      p.hints ||
+      p.firstSeenAt != null ||
+      (!old.photoUrl && p.photoUrl)
+    )
       map.set(p.id, { ...old, ...p });
   }
   for (const p of existing) add(p, true);
@@ -84,7 +93,13 @@ export async function loadRows(db) {
       .prepare("SELECT * FROM posts WHERE id>? ORDER BY id LIMIT 100")
       .bind(id)
       .all();
-    rows.push(...results.map(decoded));
+    for (const row of results) {
+      const post = decoded(row);
+      const photoUrl =
+        row.account === accounts[0] ? normalizePhotoUrl(row.photoUrl) : null;
+      if (photoUrl) post.photoUrl = photoUrl;
+      rows.push(post);
+    }
     if (results.length < 100) return rows;
     id = results.at(-1).id;
   }

@@ -1,10 +1,12 @@
 import { tuning } from "./tuning.js";
-// One model call per eligible post, shared by cron and the operator's backfill.
+import { inferPhotoPrep } from "./photo-prep.js";
+
 export const policy = Object.freeze({
   model: "@cf/meta/llama-4-scout-17b-16e-instruct",
   version: 3,
   contextCount: 3,
   dailyLimit: 60,
+  photoDailyLimit: 8,
   liveReserve: 20,
   maxBytes: 768,
   maxTokens: 128,
@@ -79,7 +81,7 @@ export function hintsFor(text, raw, previous = []) {
   return out;
 }
 export function decoded(p) {
-  const { analysis, ...post } = p;
+  const { analysis, photoUrl: _photoUrl, ...post } = p;
   if (!analysis) return post;
   const { hints, version } = JSON.parse(analysis);
   return (version === policy.version || version === 2) &&
@@ -138,38 +140,43 @@ export async function infer(ai, p, previous = []) {
 }
 export async function analyzeNext(db, ai, { scheduled = false } = {}) {
   if (!ai) return "off";
-  const day = new Date().toISOString().slice(0, 10);
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
   const { results } = await db
     .prepare(
-      "SELECT id,text,account,createdAt FROM posts WHERE account=? AND analysis IS NULL AND createdAt>=? ORDER BY createdAt DESC LIMIT 1",
+      "SELECT id,text,account,createdAt,photoUrl FROM posts WHERE account=? AND analysis IS NULL AND createdAt>=? ORDER BY createdAt DESC LIMIT 1",
     )
     .bind(
       "menya6tousei",
       scheduled
-        ? new Date(
-            Date.now() - (tuning.historyDays + 1) * 86400000,
-          ).toISOString()
+        ? new Date(now - (tuning.historyDays + 1) * 86400000).toISOString()
         : "",
     )
     .all();
   const p = results[0];
   if (!p) return "done";
   let record = { version: policy.version, state: "skipped" };
-  if (eligible(p)) {
+  const ms = Date.parse(p.createdAt);
+  const reserve = async (key, limit) => {
     const quota = await db
       .prepare(
         "INSERT INTO ai_budget(day, used) VALUES(?, 1) ON CONFLICT(day) DO UPDATE SET used = ai_budget.used + 1 WHERE ai_budget.used < ? RETURNING used",
       )
-      .bind(
+      .bind(key, limit)
+      .all();
+    return quota.results.length > 0;
+  };
+  if (eligible(p)) {
+    if (
+      !(await reserve(
         day,
-        scheduled && Date.parse(p.createdAt) < Date.now() - 86400000
+        scheduled && ms < now - 86400000
           ? policy.dailyLimit - policy.liveReserve
           : policy.dailyLimit,
-      )
-      .all();
-    if (!quota.results.length) return "limit";
+      ))
+    )
+      return "limit";
     try {
-      const ms = Date.parse(p.createdAt);
       const previous = Number.isFinite(ms)
         ? contextFor(
             p,
@@ -196,6 +203,33 @@ export async function analyzeNext(db, ai, { scheduled = false } = {}) {
     } catch {
       record.state = "failed";
       console.warn("Workers AI の解析失敗。通常予測を継続します。");
+    }
+  }
+  if (
+    p.photoUrl &&
+    ms >= contextStart(now) &&
+    ms <= now &&
+    new TextEncoder().encode(p.text).length <= policy.maxBytes &&
+    !/^(@|RT )|昨日|先日|過去|昔|前回|明日|あした|明後日|通販|催事|宅麺|休業|お休み/.test(
+      p.text.normalize("NFKC").trim(),
+    )
+  ) {
+    if (
+      !(await reserve(day + ":photo", policy.photoDailyLimit)) ||
+      !(await reserve(day, policy.dailyLimit))
+    ) {
+      record.photoState = "limit";
+    } else {
+      try {
+        const photoPrep = await inferPhotoPrep(ai, policy.model, p);
+        record.hints = { ...record.hints, photoPrep };
+        record.photoState = photoPrep ? "prep" : "other";
+        record.state = "ok";
+      } catch {
+        record.photoState = "failed";
+        if (record.state === "skipped") record.state = "failed";
+        console.warn("Workers AI の写真判定失敗。通常予測を継続します。");
+      }
     }
   }
   await db

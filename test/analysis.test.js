@@ -28,7 +28,7 @@ test("料理名と時刻は本文から検証し、未知のキーや型を拒�
 });
 test("AI解析は重複を避け、失敗時も予測は継続し、上限で停止", async () => {
   const sql = new DatabaseSync(":memory:");
-  for (const f of ["0001_init", "0002_analysis"])
+  for (const f of ["0001_init", "0002_analysis", "0007_post_photo"])
     sql.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
   const db = {
     prepare(query) {
@@ -51,7 +51,7 @@ test("AI解析は重複を避け、失敗時も予測は継続し、上限で停
     "Aの方どうぞ",
   ].entries())
     sql
-      .prepare("insert into posts values(?,?,?,?,NULL)")
+      .prepare("insert into posts(id,account,createdAt,text) values(?,?,?,?)")
       .run(
         String(i),
         i === 4 ? "oyobidashi6star" : "menya6tousei",
@@ -113,7 +113,7 @@ test("手元の履歴だけで解析し、否定も保存し、同じ投稿は�
 
 test("Cronは古い履歴で新着のAI予約枠を消費しない", async () => {
   const sql = new DatabaseSync(":memory:");
-  for (const f of ["0001_init", "0002_analysis"])
+  for (const f of ["0001_init", "0002_analysis", "0007_post_photo"])
     sql.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
   const db = {
     prepare(query) {
@@ -136,7 +136,9 @@ test("Cronは古い履歴で新着のAI予約枠を消費しない", async () =>
     );
   const insert = (days) =>
     sql
-      .prepare("INSERT INTO posts VALUES(?,'menya6tousei',?,'準備中',NULL)")
+      .prepare(
+        "INSERT INTO posts(id,account,createdAt,text) VALUES(?,'menya6tousei',?,'準備中')",
+      )
       .run(String(days), new Date(Date.now() - days * 86400000).toISOString());
   insert(90);
   assert.equal(await run(), "done");
@@ -153,7 +155,7 @@ test("Cronは古い履歴で新着のAI予約枠を消費しない", async () =>
 
 test("解析には同営業日の直前の店舗投稿だけを渡し、番号を実在する投稿に対応させる", async () => {
   const sql = new DatabaseSync(":memory:");
-  for (const f of ["0001_init", "0002_analysis"])
+  for (const f of ["0001_init", "0002_analysis", "0007_post_photo"])
     sql.exec(readFileSync("migrations/" + f + ".sql", "utf8"));
   const db = {
     prepare(query) {
@@ -170,7 +172,9 @@ test("解析には同営業日の直前の店舗投稿だけを渡し、番号�
   };
   const insert = (id, time, text, account = "menya6tousei") =>
     sql
-      .prepare("INSERT INTO posts VALUES(?,?,?,?,?)")
+      .prepare(
+        "INSERT INTO posts(id,account,createdAt,text,analysis) VALUES(?,?,?,?,?)",
+      )
       .run(
         id,
         account,

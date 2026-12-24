@@ -6,6 +6,29 @@ const authors = new Map([
 const validId = (id) => typeof id === "string" && /^[1-9]\d{0,19}$/.test(id);
 const limit = 10;
 
+// Only supported raster photos from X's media CDN. Rewrite the URL rather than
+// passing through provider query parameters or downloading the original.
+export function normalizePhotoUrl(value) {
+  if (typeof value !== "string" || value.length > 300) return null;
+  const match = value.match(
+    /^https:\/\/pbs\.twimg\.com\/media\/([A-Za-z0-9_-]{1,120})(?:\.(jpe?g|png|webp)(?::(?:thumb|small|medium|large|orig))?)?(?:\?([A-Za-z0-9=&]+))?$/,
+  );
+  if (!match || match[0] !== value) return null;
+  const [, id, extension, query] = match;
+  const params = new URLSearchParams(query);
+  const keys = [...params.keys()];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => key !== "format" && key !== "name")
+  )
+    return null;
+  const requested = params.get("format");
+  if (requested && extension && requested !== extension) return null;
+  const format = requested ?? extension;
+  if (!format || !/^(?:jpe?g|png|webp)$/.test(format)) return null;
+  return `https://pbs.twimg.com/media/${id}?format=${format === "jpeg" ? "jpg" : format}&name=small`;
+}
+
 async function read(url, format, token) {
   // Redirects are never required, and the private feed token must stay on its origin.
   const headers = token ? { Authorization: "Bearer " + token } : {};
@@ -34,7 +57,7 @@ async function read(url, format, token) {
   return response[format]();
 }
 
-export function normalize(account, { id, createdAt, text }) {
+export function normalize(account, { id, createdAt, text, photoUrl }) {
   const time = Date.parse(createdAt);
   if (
     !validId(id) ||
@@ -49,7 +72,14 @@ export function normalize(account, { id, createdAt, text }) {
   ) {
     throw new Error("投稿の形式が不正です");
   }
-  return { account, id, createdAt: new Date(time).toISOString(), text };
+  const photo = account === "menya6tousei" ? normalizePhotoUrl(photoUrl) : null;
+  return {
+    account,
+    id,
+    createdAt: new Date(time).toISOString(),
+    text,
+    ...(photo ? { photoUrl: photo } : {}),
+  };
 }
 
 async function single(account, id, excludeReplies = false) {
@@ -92,10 +122,17 @@ function fromTweet(account, tweet) {
     !Number.isSafeInteger(tweet.created_timestamp)
   )
     throw Error("投稿者または日時の不一致");
+  const photo =
+    account === "menya6tousei" &&
+    !isReplyOrRepost(tweet) &&
+    Array.isArray(tweet.media?.photos)
+      ? tweet.media.photos[0]
+      : null;
   return normalize(account, {
     id: tweet.id,
     text: tweet.text,
     createdAt: new Date(tweet.created_timestamp * 1000).toISOString(),
+    photoUrl: photo?.url,
   });
 }
 

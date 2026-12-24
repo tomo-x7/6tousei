@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchPosts, fetchStatus } from "../apps/worker/src/sources.js";
+import {
+  fetchPosts,
+  fetchStatus,
+  normalizePhotoUrl,
+} from "../apps/worker/src/sources.js";
 
 const shop = "menya6tousei";
 const calls = "oyobidashi6star";
@@ -219,4 +223,64 @@ test("WorkersでもFxTwitterのタイムラインと個別投稿にアプリ識�
     "/2/profile/id:1179402664754368512/statuses",
     "/" + shop + "/status/" + row.id,
   ]);
+});
+
+test("店舗本人の原投稿に添付された先頭の写真だけを小サイズで収録", async (t) => {
+  const photo = "https://pbs.twimg.com/media/For_test.jpg:large";
+  const expected = "https://pbs.twimg.com/media/For_test?format=jpg&name=small";
+  let tweet = {
+    id: row.id,
+    author: { id: "1179402664754368512", screen_name: shop },
+    text: row.text,
+    created_timestamp: Date.parse(row.createdAt) / 1000,
+    media: {
+      photos: [
+        { url: photo },
+        { url: "https://pbs.twimg.com/media/second_photo.png" },
+      ],
+    },
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ code: 200, tweet }),
+  );
+  assert.equal((await fetchStatus(shop, row.id)).photoUrl, expected);
+  tweet = { ...tweet, replying_to_status: "1" };
+  assert.equal((await fetchStatus(shop, row.id)).photoUrl, undefined);
+  tweet = {
+    ...tweet,
+    replying_to_status: null,
+    author: { id: "1607251265964376065", screen_name: calls },
+  };
+  assert.equal((await fetchStatus(calls, row.id)).photoUrl, undefined);
+});
+
+test("同じCDNの画像だけを正規化し、動画や偽装URLでも本文を残す", async (t) => {
+  const photos = [
+    "https://pbs.twimg.com/media/example?name=orig&format=png",
+    "http://pbs.twimg.com/media/example.jpg",
+    "https://pbs.twimg.com.evil.example/media/example.jpg",
+    "https://pbs.twimg.com@evil.example/media/example.jpg",
+    "https://evil.example@pbs.twimg.com/media/example.jpg",
+    "https://pbs.twimg.com:443/media/example.jpg",
+    "https://pbs.twimg.com/media/../media/example.jpg",
+    "https://pbs.twimg.com/media/example.gif",
+    "https://pbs.twimg.com/media/example?format=jpg&format=png",
+    "https://pbs.twimg.com/media/example?format=jpg&url=evil",
+    "https://pbs.twimg.com/media/example.jpg#fragment",
+  ];
+  for (const invalid of photos.slice(1))
+    assert.equal(normalizePhotoUrl(invalid), null);
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      photos.map((photoUrl, i) => ({ ...row, id: String(i + 1), photoUrl })),
+    ),
+  );
+  const posts = await fetchPosts(shop, feed, new Set(["11"]));
+  assert.equal(posts.length, 10);
+  assert.equal(posts.failedCount, 0);
+  assert.equal(
+    posts[0].photoUrl,
+    "https://pbs.twimg.com/media/example?format=png&name=small",
+  );
+  assert.ok(posts.slice(1).every((p) => !Object.hasOwn(p, "photoUrl")));
 });

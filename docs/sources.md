@@ -1,6 +1,6 @@
 # 投稿の取り込み
 
-`wrangler.jsonc` の `vars.SOURCE_MODE` を選ぶ。新規設定の初期値は `fx`。自動取得を停止する場合は `disabled` にする。投稿URLの手動追加には常に FxTwitter を使う。いずれも外部サービスの利用条件、取得・保存の許諾、運用頻度を確認して利用する。画像の内容は判定しない。
+`wrangler.jsonc` の `vars.SOURCE_MODE` を選ぶ。新規設定の初期値は `fx`。自動取得を停止する場合は `disabled` にする。投稿URLの手動追加には常に FxTwitter を使う。いずれも外部サービスの利用条件、取得・保存の許諾、運用頻度を確認して利用する。店舗の写真が取得できた場合の仕込み判定は [Workers AI の運用](analysis.md) を参照。
 
 ## FxTwitter v2（推奨）
 
