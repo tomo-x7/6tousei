@@ -1,5 +1,6 @@
 import { saveForecast, needsForecast } from "./snapshots.js";
 import { analyzeNext, decoded } from "./analysis.js";
+import { runPostEventEvaluation } from "./post-event-evaluation.js";
 import { member } from "./auth.js";
 import {
   sync,
@@ -233,6 +234,12 @@ export default {
       );
     }
     await checkpoint(env);
+    if (env.AI_POST_EVENT_EVAL === "true" && env.AI_ENABLED === "true")
+      jobs.push(
+        runPostEventEvaluation(env.DB, env.AI, Date.now()).catch(() => {
+          console.warn("投稿イベントの評価ジョブを処理できませんでした。");
+        }),
+      );
     await Promise.all(jobs);
   },
 };

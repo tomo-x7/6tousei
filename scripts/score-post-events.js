@@ -113,9 +113,33 @@ function metrics(rows) {
       .filter((e) => e.kind === "menu")
       .map((expected) => ({ expected, actual: row.actual })),
   );
+  const confirmedDays = (events) =>
+    new Set(
+      events
+        .filter(({ kind }) =>
+          [
+            "opening",
+            "opening_correction",
+            "signup_start",
+            "signup_end",
+            "signup_free",
+            "call",
+          ].includes(kind),
+        )
+        .map(({ serviceDate: date }) => date),
+    );
+  const falseOpenDays = rows.reduce((count, row) => {
+    const expected = confirmedDays(row.events);
+    return (
+      count +
+      [...confirmedDays(row.actual)].filter((date) => !expected.has(date))
+        .length
+    );
+  }, 0);
   return {
     posts: rows.length,
     outcomes,
+    falseOpenDays,
     explicitTime: {
       expected: timed.length,
       matched: timed.filter(({ expected, actual }) =>

@@ -100,6 +100,59 @@ function prepare(labelsFile, privatePath, requestPath) {
   );
 }
 
+async function queuedRows(query, ids, failures) {
+  if (!ids.length) return [];
+  const batch = randomBytes(16).toString("hex");
+  const deadline = Date.now() + 9 * 60_000;
+  const expiresAt = deadline + 60_000;
+  const returning = new Map();
+  const record = (key, count = 1) => {
+    if (count) failures.set(key, (failures.get(key) ?? 0) + count);
+  };
+  await query(
+    "INSERT INTO post_event_eval(batch,id,expiresAt) VALUES " +
+      ids.map(() => "(?,?,?)").join(","),
+    ...ids.flatMap((id) => [batch, id, expiresAt]),
+  );
+  const requested = new Set(ids);
+  while (returning.size < requested.size && Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(10_000, remaining)),
+    );
+    if (Date.now() >= deadline) break;
+    let ready;
+    try {
+      ready = await query(
+        "SELECT id,state,result FROM post_event_eval WHERE batch=? AND state IN ('done','failed')",
+        batch,
+      );
+    } catch {
+      record("queueReadError");
+      continue;
+    }
+    for (const { id, state, result } of ready) {
+      if (!requested.has(id) || returning.has(id)) continue;
+      if (state === "done") {
+        try {
+          const value = JSON.parse(result);
+          if (value.id !== id || !Array.isArray(value.events))
+            throw Error("invalid queue result");
+          returning.set(id, { id, events: value.events });
+          continue;
+        } catch {
+          record("queueInvalidResult");
+        }
+      } else {
+        record("queueFailed");
+      }
+      returning.set(id, { id, failed: true });
+    }
+  }
+  record("queueTimeout", ids.length - returning.size);
+  return ids.map((id) => returning.get(id) ?? { id, failed: true });
+}
+
 async function run(output) {
   const {
     CLOUDFLARE_ACCOUNT_ID: account,
@@ -108,15 +161,18 @@ async function run(output) {
     AI_TOKEN,
     AI_PROXY_URL,
     AI_PROXY_BEARER,
+    AI_TRANSPORT,
   } = process.env;
   const token = AI_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
+  const queue = AI_TRANSPORT === "queue";
   const proxy = AI_PROXY_URL != null;
   if (
     !/^[\da-f]{32}$/i.test(account) ||
-    (proxy
-      ? !/^http:\/\/127\.0\.0\.1:\d{1,5}\/evaluate$/.test(AI_PROXY_URL) ||
-        !/^[\da-f]{64}$/.test(AI_PROXY_BEARER ?? "")
-      : !token)
+    (!queue &&
+      (proxy
+        ? !/^http:\/\/127\.0\.0\.1:\d{1,5}\/evaluate$/.test(AI_PROXY_URL) ||
+          !/^[\da-f]{64}$/.test(AI_PROXY_BEARER ?? "")
+        : !token))
   )
     throw Error("接続設定が不足しています");
   const hashes = String(POST_HASHES ?? "").split(",");
@@ -160,18 +216,41 @@ async function run(output) {
     if (batch.length < 500) break;
     last = batch.at(-1).id;
   }
+  const failures = new Map();
+  const rows = queue
+    ? await queuedRows(query, ids, failures)
+    : await directRows(
+        query,
+        ids,
+        failures,
+        proxy ? AI_PROXY_URL : null,
+        proxy ? AI_PROXY_BEARER : token,
+        account,
+      );
+  write(output, seal(rows, publicKey));
+  console.log(
+    JSON.stringify({
+      requested: hashes.length,
+      found: ids.length,
+      answered: rows.filter((row) => !row.failed).length,
+      failures: Object.fromEntries(failures),
+    }),
+  );
+}
+
+async function directRows(query, ids, failures, proxy, token, account) {
   const ai = {
     async run(model, input) {
       const response = await fetch(
         proxy
-          ? AI_PROXY_URL
+          ? proxy
           : `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
         {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(30_000),
           headers: {
-            Authorization: "Bearer " + (proxy ? AI_PROXY_BEARER : token),
+            Authorization: "Bearer " + token,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(proxy ? { model, input } : input),
@@ -190,7 +269,6 @@ async function run(output) {
     },
   };
   const rows = [];
-  const failures = new Map();
   for (const id of ids) {
     try {
       const [post] = await query(
@@ -221,15 +299,7 @@ async function run(output) {
       failures.set(status, (failures.get(status) ?? 0) + 1);
     }
   }
-  write(output, seal(rows, publicKey));
-  console.log(
-    JSON.stringify({
-      requested: hashes.length,
-      found: ids.length,
-      answered: rows.filter((row) => !row.failed).length,
-      failures: Object.fromEntries(failures),
-    }),
-  );
+  return rows;
 }
 
 function decrypt(privateKeyPath, output, sources) {
