@@ -28,6 +28,12 @@ const signupEnd = /終了|締|〆|おしまい|終わ|打ち切|停止|中止/;
 const signupFree = /不要|なし|無し|解除|フリー|必要(?:は)?ない/;
 const prepCancel =
   /中止|取りやめ|やめ|見送|キャンセル|できない|しません|しない|断念/;
+const uncertain =
+  /かもしれ|かも(?:$|[、,。!]|です)|検討中|未定|するつもり|できれば|できたら|仮に/;
+const openingAnnouncement =
+  /(?:営業|開店|オープン)(?:します|いたします|予定です|です)|(?:お並び|ご来店)(?:いただけます|可能)/;
+const clockTokens =
+  /(?<!\d)(?:(?:午前|午後)\s*)?\d{1,2}(?::[0-5]\d(?!\d)|時\s*(?:[0-5]?\d分|半)?)/g;
 const normalize = (text) => text.normalize("NFKC").trim();
 const isoDate = (day) => new Date(day * dayMs).toISOString().slice(0, 10);
 const serviceDay = (ms) => Math.floor((ms + jst - boundary * minuteMs) / dayMs);
@@ -233,7 +239,7 @@ function validateEvent(event, post, source, lines, ms, previous) {
   }
   if (
     ((kind === "opening" || kind === "opening_correction") &&
-      noOperation.test(evidence)) ||
+      (noOperation.test(evidence) || uncertain.test(evidence))) ||
     (kind === "signup_start" &&
       (signupEnd.test(evidence) || signupFree.test(evidence))) ||
     (kind === "signup_end" && !signupEnd.test(evidence)) ||
@@ -270,23 +276,17 @@ function validateEvent(event, post, source, lines, ms, previous) {
     kind === "opening_correction" ||
     kind === "signup_start";
   if (event.time != null || event.timeEvidence != null) {
-    if (
-      !timed ||
-      typeof event.timeEvidence !== "string" ||
-      !/^[0-2]\d:[0-5]\d$/.test(event.time ?? "")
-    )
-      return null;
-    const token = normalize(event.timeEvidence);
+    if (!timed || !/^[0-2]\d:[0-5]\d$/.test(event.time ?? "")) return null;
+    const tokens = [...(line || evidence).matchAll(clockTokens)];
+    const clock = kind === "opening_correction" ? tokens.at(-1) : tokens[0];
+    if (!clock) return null;
+    const token = clock[0].trim();
     const minute = parseTime(token);
     if (minute == null || minute !== parseTime(event.time)) return null;
-    const index = evidence.indexOf(token);
-    const suffix = evidence.slice(index + token.length).trimStart();
-    if (
-      index < 0 ||
-      /\d/.test(evidence[index - 1] ?? "") ||
-      /(?:午前|午後)\s*$/.test(evidence.slice(0, index)) ||
-      /^(?:[\d半]|間|まで|終了|閉店|じゃなく|ではなく)/.test(suffix)
-    )
+    const suffix = (line || evidence)
+      .slice(clock.index + token.length)
+      .trimStart();
+    if (/^(?:[\d半]|間|まで|終了|閉店|じゃなく|ではなく)/.test(suffix))
       return null;
     out.time = event.time;
     out.timeEvidence = token;
@@ -297,8 +297,9 @@ function validateEvent(event, post, source, lines, ms, previous) {
     }
   }
   if (
-    (kind === "opening" || kind === "opening_correction") &&
-    out.minute == null
+    out.minute == null &&
+    (kind === "opening_correction" ||
+      (kind === "opening" && !openingAnnouncement.test(evidence)))
   )
     return null;
   if (kind === "opening_correction") {

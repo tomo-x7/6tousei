@@ -4,7 +4,7 @@ import { eventMessages, eventSchema, validatedEvents } from "./post-events.js";
 
 export const policy = Object.freeze({
   model: "@cf/meta/llama-4-scout-17b-16e-instruct",
-  version: 5,
+  version: 6,
   contextCount: 3,
   dailyLimit: 60,
   photoDailyLimit: 8,
@@ -83,7 +83,7 @@ export function decoded(p) {
   const { analysis, photoUrl: _photoUrl, ...post } = p;
   if (!analysis) return post;
   const { hints, version, analyzedAt } = JSON.parse(analysis);
-  return [2, 3, 4, policy.version].includes(version) &&
+  return [2, 3, 4, 5, policy.version].includes(version) &&
     hints &&
     Object.keys(hints).length
     ? { ...post, hints, ...(Number.isFinite(analyzedAt) ? { analyzedAt } : {}) }

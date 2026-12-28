@@ -119,6 +119,25 @@ test("明後日と午後付きの時刻を原文の根拠で検証する", () =>
   );
 });
 
+test("営業時間帯の最初を開店時刻と照合し、終了時刻への取り違えを防ぐ", () => {
+  const text = "18:30〜21:00 営業します";
+  const event = {
+    kind: "opening",
+    dateRelation: "same",
+    line: 1,
+    time: "18:30",
+    timeEvidence: text,
+  };
+  assert.equal(validate(text, [event])[0].minute, 1110);
+  assert.deepEqual(validate(text, [{ ...event, time: "21:00" }]), []);
+  assert.equal(
+    validate("営業します", [
+      { kind: "opening", dateRelation: "same", line: 1 },
+    ])[0].minute,
+    undefined,
+  );
+});
+
 test("訂正は先行する同じ営業日の告知を参照し、呼出は連続したブロックを検証する", () => {
   const p = { ...shop, text: "1時半に変更します" };
   const event = {
