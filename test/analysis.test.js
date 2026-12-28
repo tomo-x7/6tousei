@@ -55,22 +55,33 @@ test("AI解析は重複を避け、失敗時も予測は継続し、上限で停
       .run(
         String(i),
         i === 4 ? "oyobidashi6star" : "menya6tousei",
-        String(i),
+        `2026-12-22T08:00:0${i}.000Z`,
         text,
       );
   let runs = 0;
   const ai = {
     async run() {
       if (++runs > 1) throw Error();
-      return { response: '{"menu":"中華そば"}' };
+      return {
+        response: {
+          events: [
+            {
+              kind: "menu",
+              dateRelation: "same",
+              evidence: "中華そば",
+              menu: "中華そば",
+            },
+          ],
+        },
+      };
     },
   };
   assert.equal(await analyzeNext(db, null), "off");
   assert.equal(await analyzeNext(db, ai), "skipped");
   assert.equal(await analyzeNext(db, ai), "ok");
-  assert.deepEqual(
-    decoded(sql.prepare("select * from posts where id='2'").get()).hints,
-    { menu: "中華そば" },
+  assert.equal(
+    decoded(sql.prepare("select * from posts where id='2'").get()).hints.menu,
+    "中華そば",
   );
   assert.equal(await analyzeNext(db, ai), "failed");
   sql.prepare("update ai_budget set used=?").run(policy.dailyLimit);
@@ -78,24 +89,30 @@ test("AI解析は重複を避け、失敗時も予測は継続し、上限で停
   assert.equal(runs, 2);
 });
 
-test("手元の履歴だけで解析し、否定も保存し、同じ投稿は再送しない", async () => {
+test("手元の履歴だけで解析し、イベントなしも保存し、同じ投稿は再送しない", async () => {
   const { analyzeArchive } = await import("../scripts/local-analysis.js");
   const cache = new DatabaseSync(":memory:");
   const rows = [
     { id: "1", account: "menya6tousei", text: "準備中、は昔の話" },
     { id: "2", account: "oyobidashi6star", text: "Aの方どうぞ" },
     { id: "3", account: "menya6tousei", text: "鍋に火を入れました" },
-  ];
+  ].map((p, i) => ({ ...p, createdAt: `2026-12-22T08:00:0${i}.000Z` }));
   const seen = [];
   const client = {
     async run(model, req) {
-      const text = req.messages[1].content;
+      const text = JSON.parse(req.messages[1].content).target.text;
       seen.push(text);
-      return { response: { preparing: text.startsWith("鍋") } };
+      return {
+        response: {
+          events: text.startsWith("鍋")
+            ? [{ kind: "preparation", dateRelation: "same", evidence: text }]
+            : [],
+        },
+      };
     },
   };
   const first = await analyzeArchive(rows, client, 1, cache);
-  assert.equal(first.output[0].hints.preparing, false);
+  assert.deepEqual(first.output[0].hints.events, []);
   assert.equal(first.stats.pending, 1);
   const second = await analyzeArchive(rows, client, 2, cache);
   assert.equal(second.stats.cached, 1);
@@ -131,7 +148,7 @@ test("Cronは古い履歴で新着のAI予約枠を消費しない", async () =>
   const run = () =>
     analyzeNext(
       db,
-      { run: async () => ({ response: { preparing: true } }) },
+      { run: async () => ({ response: { events: [] } }) },
       { scheduled: true },
     );
   const insert = (days) =>
@@ -187,7 +204,7 @@ test("解析には同営業日の直前の店舗投稿だけを渡し、番号�
   insert("schedule", "22:57", "12/23 23:15〜6:00 醤油らーめん");
   insert("reply", "23:00", "@user 返信");
   insert("call", "23:05", "Aの方どうぞ", "oyobidashi6star");
-  insert("target", "23:08", "やっぱり23:40でお願いします");
+  insert("target", "23:08", "開店時刻を23:40に訂正します");
   insert("future", "23:12", "後の投稿");
   let input;
   const ai = {
@@ -195,24 +212,31 @@ test("解析には同営業日の直前の店舗投稿だけを渡し、番号�
       input = JSON.parse(req.messages[1].content);
       return {
         response: {
-          corrects: "2",
-          start: "23:40",
-          menu: "醤油らーめん",
-          signup: "21:33",
+          events: [
+            {
+              kind: "opening_correction",
+              dateRelation: "same",
+              evidence: "開店時刻を23:40に訂正します",
+              time: "23:40",
+              timeEvidence: "23:40",
+              corrects: "2",
+            },
+          ],
         },
       };
     },
   };
   assert.equal(await analyzeNext(db, ai), "ok");
-  assert.equal(input.target.jst, "2026-12-22T23:08");
+  assert.equal(input.target.createdAt, "2026-12-22T14:08:00.000Z");
   assert.deepEqual(
     input.previous.map((p) => p.text),
     ["記帳開始です", "12/23 23:15〜6:00 醤油らーめん"],
   );
-  assert.deepEqual(
-    decoded(sql.prepare("SELECT * FROM posts WHERE id='target'").get()).hints,
-    { start: "23:40", correctsId: "schedule" },
+  const { hints } = decoded(
+    sql.prepare("SELECT * FROM posts WHERE id='target'").get(),
   );
+  assert.equal(hints.start, "23:40");
+  assert.equal(hints.correctsId, "schedule");
   assert.deepEqual(
     hintsFor("23:40", { start: "23:40", corrects: "9" }, [{ id: "x" }]),
     { start: "23:40" },

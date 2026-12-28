@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { analyzeNext, decoded, policy } from "../apps/worker/src/analysis.js";
 import { forecast, outcomes } from "../apps/worker/src/forecast.js";
-import { inferPhotoPrep } from "../apps/worker/src/photo-prep.js";
+import { photoDataUrl } from "../apps/worker/src/photo-prep.js";
 import { todayOpenModel, tuning } from "../apps/worker/src/tuning.js";
 
 const photoUrl = "https://pbs.twimg.com/media/Example?format=jpg&name=small";
@@ -38,33 +38,57 @@ test("空本文の写真も判定し、写真の日次上限には別枠を適�
       }),
   );
   const insert = sql.prepare(
-    "INSERT INTO posts(id,account,createdAt,text,photoUrl) VALUES(?,'menya6tousei',?,'',?)",
+    "INSERT INTO posts(id,account,createdAt,text,photoUrl) VALUES(?,'menya6tousei',?,?,?)",
   );
   const ai = {
-    run: t.mock.fn(async () => ({ response: { preparing: true } })),
+    run: t.mock.fn(async (_, input) => {
+      assert.equal(
+        input.messages[1].content[1].image_url.url,
+        "data:image/jpeg;base64,/9j/",
+      );
+      const caption = JSON.parse(input.messages[1].content[0].text).target.text;
+      const events = caption
+        ? [
+            {
+              kind: "menu",
+              dateRelation: "same",
+              evidence: caption,
+              menu: caption,
+            },
+          ]
+        : [];
+      return { response: { events, photoPrep: true } };
+    }),
   };
-  insert.run("first", time, photoUrl);
-  assert.equal(await analyzeNext(db, ai, { scheduled: true }), "ok");
+  insert.run("first", time, "", photoUrl);
+  insert.run("caption", time, "中華そば", photoUrl);
+  const run = () => analyzeNext(db, ai, { scheduled: true });
+  assert.deepEqual((await Promise.all([run(), run()])).sort(), ["done", "ok"]);
+  assert.equal(await run(), "ok");
   const analysis = sql.prepare("SELECT analysis FROM posts WHERE id=?");
   assert.equal(JSON.parse(analysis.get("first").analysis).photoState, "prep");
   assert.equal(
     JSON.parse(analysis.get("first").analysis).hints.photoPrep,
     true,
   );
+  assert.equal(
+    JSON.parse(analysis.get("caption").analysis).hints.menu,
+    "中華そば",
+  );
   sql
     .prepare("UPDATE ai_budget SET used=? WHERE day='2026-12-18:photo'")
     .run(policy.photoDailyLimit);
-  insert.run("later", time, photoUrl);
+  insert.run("later", time, "", photoUrl);
   assert.equal(await analyzeNext(db, ai, { scheduled: true }), "skipped");
   assert.equal(JSON.parse(analysis.get("later").analysis).photoState, "limit");
   assert.equal(
     sql.prepare("SELECT used FROM ai_budget WHERE day='2026-12-18'").get().used,
-    1,
+    2,
   );
-  assert.equal(ai.run.mock.callCount(), 1);
+  assert.equal(ai.run.mock.callCount(), 2);
 });
 
-test("写真の入力は制限した画像データと本文で、判定以外は拒否する", async () => {
+test("写真のデータURL変換は最大256KiBに制限する", async () => {
   const post = { photoUrl, text: "" };
   const request = async (url, options) => {
     assert.equal(url, photoUrl);
@@ -73,30 +97,12 @@ test("写真の入力は制限した画像データと本文で、判定以外�
       headers: { "content-type": "image/jpeg" },
     });
   };
-  const ai = {
-    async run(model, body) {
-      assert.equal(model, policy.model);
-      assert.deepEqual(body.messages[1].content[1], {
-        type: "image_url",
-        image_url: { url: "data:image/jpeg;base64,/9j/" },
-      });
-      return { response: '{"preparing":true}' };
-    },
-  };
-  assert.equal(await inferPhotoPrep(ai, policy.model, post, request), true);
-  await assert.rejects(
-    inferPhotoPrep(
-      { run: async () => ({ response: { preparing: true, start: "19:00" } }) },
-      policy.model,
-      post,
-      request,
-    ),
-    /invalid photo analysis/,
+  assert.equal(
+    await photoDataUrl(post, request),
+    "data:image/jpeg;base64,/9j/",
   );
   await assert.rejects(
-    inferPhotoPrep(
-      ai,
-      policy.model,
+    photoDataUrl(
       post,
       async () =>
         new Response(new Uint8Array(256 * 1024 + 1), {

@@ -253,7 +253,107 @@ function correctedTonight(sorted, index, current, text, range, useAI) {
   return null;
 }
 
-function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
+function eventTimestamp(value) {
+  return typeof value === "number" ? value : Date.parse(value);
+}
+
+function visiblePostEvents(post, now) {
+  if (!Array.isArray(post.hints?.events)) return [];
+  const analyzed = eventTimestamp(post.analyzedAt);
+  const seen = eventTimestamp(post.firstSeenAt);
+  if (
+    !Number.isFinite(analyzed) ||
+    analyzed < post.ms ||
+    analyzed > now ||
+    (Number.isFinite(seen) && seen > now)
+  )
+    return [];
+  return post.hints.events;
+}
+
+function matchingEvent(events, kind) {
+  let match = null;
+  for (const event of events) {
+    if (event.kind !== kind) continue;
+    if (match) return null;
+    match = event;
+  }
+  return match;
+}
+
+function eventMinute(event) {
+  const minute = event?.minute;
+  return Number.isInteger(minute) &&
+    minute >= boundary &&
+    minute < 1440 + boundary
+    ? minute
+    : null;
+}
+
+function eventSignup(events) {
+  const candidates = [
+    ["signup_start", "started"],
+    ["signup_end", "closed"],
+    ["signup_free", "free"],
+  ].filter(([kind]) => {
+    const event = matchingEvent(events, kind);
+    return (
+      event &&
+      (kind !== "signup_start" ||
+        eventMinute(event) !== null ||
+        /(?:受付|記帳|きちょう)(?:を|は)?(?:開始|始め|中)/.test(event.evidence))
+    );
+  });
+  return candidates.length === 1 ? candidates[0][1] : null;
+}
+
+function eventBlocks(event) {
+  const blocks = event?.blocks;
+  if (
+    !Array.isArray(blocks) ||
+    blocks.length === 0 ||
+    blocks.length > 2 ||
+    blocks.some((block) => typeof block !== "string" || !/^[A-Z]$/.test(block))
+  )
+    return [];
+  return blocks.length === 1 ||
+    blocks[1].charCodeAt(0) - blocks[0].charCodeAt(0) === 1
+    ? blocks
+    : [];
+}
+
+// Isolate a same-day opening from a date mentioned in a non-operational line.
+function typedOpeningScope(text, events, ms) {
+  if (dateFor(text, ms) === dayAt(ms)) return text;
+  const event = matchingEvent(events, "opening");
+  const clause = event?.evidence.normalize("NFKC").trim();
+  if (
+    !clause ||
+    !/(?:本日|今日|きょう|今夜)/.test(clause) ||
+    dateFor(clause, ms) !== dayAt(ms) ||
+    negative.test(clause)
+  )
+    return text;
+  const operation = /営業|開店|オープン|閉店|記帳|きちょう|店休|休業|休み|完売/;
+  const before = text.indexOf(clause);
+  if (
+    before < 0 ||
+    operation.test(text.slice(0, before) + text.slice(before + clause.length))
+  )
+    return text;
+  const match = clause.match(namedStart) ?? clause.match(hours);
+  const minute = match ? minuteOf(match, 1) : null;
+  return minute != null &&
+    eventMinute(event) === (minute < boundary ? minute + 1440 : minute)
+    ? clause
+    : text;
+}
+
+function observations(
+  posts,
+  now,
+  { usePrep, useAI, usePostEvents = false, oldest, evidence },
+) {
   const days = new Map();
   const replacements = new Map();
   const seen = new Set();
@@ -280,7 +380,28 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     seen.add(id);
     const normalized = body.normalize("NFKC").trim();
     if (irrelevant.test(normalized)) continue;
-    const text = shop ? sameDayAnnouncement(normalized) : normalized;
+    const serviceDay = dayAt(ms);
+    const candidates =
+      useAI && usePostEvents
+        ? visiblePostEvents(post, now).filter(
+            (event) =>
+              event?.serviceDate === iso(serviceDay) &&
+              typeof event.evidence === "string" &&
+              event.evidence.trim() &&
+              !anotherDay.test(event.evidence),
+          )
+        : [];
+    const legacyText = shop ? sameDayAnnouncement(normalized) : normalized;
+    const text =
+      shop && candidates.length
+        ? typedOpeningScope(legacyText, candidates, ms)
+        : legacyText;
+    const events =
+      candidates.length && dateFor(text, ms) === serviceDay
+        ? candidates.filter((event) =>
+            text.includes(event.evidence.normalize("NFKC").trim()),
+          )
+        : [];
     let day = dateFor(text, ms);
     if (day == null) continue;
     const prepOnly = prepPhrase.test(text) && negative.test(text);
@@ -317,18 +438,18 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     const times = range || (shop && !prepOnly && openingText.match(namedStart));
     let start = replacements.get(post) ?? (times ? minuteOf(times, 1) : null);
     if (start !== null && start < boundary && day === dayAt(ms)) start += 1440;
-    const stop =
+    const ruleStop =
       shop &&
       /(?:本日|明日|今日|^)(?:は)?休み|お休み|休業|臨時休|店休|営業(?:は)?(?:しません|中止|なし)/.test(
         text,
       ) &&
       !/休み(?:ません|なし)|休業なし/.test(text);
-    const ended =
+    const ruleEnded =
       shop &&
       /^(?:本日(?:の営業)?(?:は)?|営業)?(?:おしまい|終了|閉店|完売|売り切れ)/.test(
         text,
       );
-    const signupStatus = /記帳解除|記帳なし|記帳不要/.test(text)
+    const ruleSignup = /記帳解除|記帳なし|記帳不要/.test(text)
       ? "free"
       : /記帳(?:は|を)?(?:おしまい|終了|締め?切(?:り?ました|り?です|ります|$))/.test(
             text,
@@ -338,10 +459,9 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
             booking
           ? "started"
           : null;
-    const calls = !shop && day === dayAt(ms) ? calledBlocks(text) : [];
-    const call = calls.length > 0;
-    const menu = shop && !prepOnly ? extractMenu(text) : "";
-    const planned =
+    const ruleCalls = !shop && day === serviceDay ? calledBlocks(text) : [];
+    const ruleMenu = shop && !prepOnly ? extractMenu(text) : "";
+    const rulePlan =
       shop && /営業します|営業予定|夜からです|お並び可能/.test(text);
     const eligible =
       shop &&
@@ -350,6 +470,84 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       !anotherDay.test(text);
     const aiEligible = eligible && normalized === text;
     const prev = days.get(day);
+    const typed =
+      shop && day === serviceDay && !ruleStop && !ruleEnded ? events : [];
+    const typedOpening = matchingEvent(typed, "opening");
+    const typedCorrection = matchingEvent(typed, "opening_correction");
+    const typedSignup =
+      typed.length && !anotherDay.test(text) ? eventSignup(typed) : null;
+    const signupStatus = ruleSignup ?? typedSignup;
+    const typedSignupMinute =
+      signupStatus === "started"
+        ? eventMinute(matchingEvent(typed, "signup_start"))
+        : null;
+    const typedClosure =
+      !rulePlan &&
+      start === null &&
+      !ruleSignup &&
+      !typedOpening &&
+      !typedSignup &&
+      !matchingEvent(typed, "ended") &&
+      matchingEvent(typed, "closed");
+    const typedEnd =
+      !rulePlan &&
+      start === null &&
+      !ruleSignup &&
+      !typedOpening &&
+      !typedSignup &&
+      !matchingEvent(typed, "closed") &&
+      prev?.status === "open" &&
+      matchingEvent(typed, "ended");
+    const stop = ruleStop || Boolean(typedClosure);
+    const ended = ruleEnded || Boolean(typedEnd);
+    const correctionMinute = eventMinute(typedCorrection);
+    const appliedTypedCorrection =
+      correctionMinute !== null &&
+      !stop &&
+      !ended &&
+      !ruleSignup &&
+      revision.test(typedCorrection.evidence) &&
+      !anotherDay.test(text) &&
+      prev?.status === "open" &&
+      prev.start != null &&
+      !prev.calls.length &&
+      prev.schedule ===
+        `https://x.com/${account}/status/${typedCorrection.correctsId}` &&
+      correctionMinute >= Math.max(minute, prev.signup ?? 0) &&
+      Math.abs(correctionMinute - prev.start) <= t.correctionWindowMinutes;
+    if (appliedTypedCorrection) {
+      start = correctionMinute;
+    } else if (
+      start === null &&
+      eligible &&
+      !stop &&
+      !ended &&
+      !typedCorrection &&
+      (prev?.start == null || prev.status === "ended") &&
+      !prev?.calls.length
+    ) {
+      const candidate = eventMinute(typedOpening);
+      if (candidate !== null && candidate >= (prev?.signup ?? 0))
+        start = candidate;
+    }
+    const planned =
+      rulePlan ||
+      Boolean(
+        eligible &&
+        typedOpening &&
+        /営業(?:します|いたします|予定)|開店します|オープンします/.test(
+          typedOpening.evidence,
+        ),
+      );
+    const typedMenu = eligible ? matchingEvent(typed, "menu")?.menu : null;
+    const menu =
+      ruleMenu ||
+      (typeof typedMenu === "string" ? typedMenu.trim().slice(0, 90) : "");
+    const calls =
+      ruleCalls.length || shop || day !== serviceDay || negative.test(text)
+        ? ruleCalls
+        : eventBlocks(matchingEvent(events, "call"));
+    const call = calls.length > 0;
     const photo =
       photoPrep && aiEligible && (!prev || prev.status === "unknown");
     // Resolve each post independently. A false verdict is different from a missing verdict.
@@ -357,7 +555,13 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       useAI && aiEligible && typeof hints?.preparing === "boolean"
         ? hints.preparing
         : undefined;
-    const preparing = usePrep && eligible && (verdict ?? isPrepCandidate(text));
+    const originalPrep = verdict ?? isPrepCandidate(text);
+    const typedPrep =
+      eligible &&
+      !stop &&
+      !ended &&
+      Boolean(matchingEvent(typed, "preparation"));
+    const preparing = usePrep && eligible && (originalPrep || typedPrep);
     const ai =
       useAI &&
       aiEligible &&
@@ -367,7 +571,8 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
         ? hints
         : null;
     const cancelPrep =
-      shop && prepOnly && day === dayAt(ms) && !/準備完了/.test(text);
+      (shop && prepOnly && day === serviceDay && !/準備完了/.test(text)) ||
+      Boolean(matchingEvent(typed, "preparation_cancel"));
     if (!(
       stop ||
       ended ||
@@ -438,7 +643,9 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
       if (evidence) d.startApproximate = Boolean(times?.[timeGroups]);
       // 「23:15から23:30に変更」の後者は閉店時刻ではない。
       const end =
-        range && (!replacements.has(post) || minuteOf(range, 1) === start)
+        range &&
+        !appliedTypedCorrection &&
+        (!replacements.has(post) || minuteOf(range, 1) === start)
           ? minuteOf(range, 1 + timeGroups)
           : null;
       if (end !== null) d.end = end < start ? end + 1440 : end;
@@ -463,12 +670,13 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
     }
     if (
       preparing &&
+      !cancelPrep &&
       d.signup === null &&
       (d.start === null || d.start >= minute) &&
       (d.preparing == null || minute - d.preparing > t.prepWindowMinutes)
     ) {
       d.preparing = minute;
-      d.aiPrep = verdict === true;
+      d.aiPrep = verdict === true || (!originalPrep && typedPrep);
       d.prepByRules = !d.aiPrep || isPrepCandidate(text);
     }
     if (signupStatus) {
@@ -481,6 +689,8 @@ function observations(posts, now, { usePrep, useAI, oldest, evidence }) {
           d.signupEvidence = d.signup === null ? null : "announcement";
           d.signupApproximate = Boolean(booking[timeGroups]);
         }
+      } else if (signupStatus === "started" && typedSignupMinute !== null) {
+        d.signup ??= typedSignupMinute;
       } else if (
         signupStatus === "started" &&
         !/済|記帳中/.test(text) &&
@@ -584,6 +794,7 @@ export function forecast(
   {
     usePrep = true,
     useAI = true,
+    usePostEvents = false,
     timingModel = null,
     openModel = null,
     useCallOpening = false,
@@ -599,6 +810,7 @@ export function forecast(
     usePrep,
     useAI,
     oldest: today - t.historyDays,
+    usePostEvents,
   });
   const history = confirmed(days, today)
     .filter(

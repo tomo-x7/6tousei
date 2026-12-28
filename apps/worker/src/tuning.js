@@ -1,5 +1,6 @@
 // 変更時は docs/tuning.md の検証手順・変更記録も更新する。
-export const modelName = (useAI) => (useAI ? "v9-ai" : "v9-rules");
+export const modelName = (useAI, usePostEvents = false) =>
+  useAI ? (usePostEvents ? "v10-ai-events" : "v10-ai") : "v9-rules";
 
 export const tuning = Object.freeze({
   rolloverHour: 6,

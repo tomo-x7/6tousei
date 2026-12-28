@@ -24,8 +24,9 @@ const json = (value, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 let cached;
-async function dashboard(db, useAI, since) {
+async function dashboard(db, useAI, since, usePostEvents = false) {
   const now = Date.now();
+  const model = modelName(useAI, usePostEvents);
   const [
     {
       results: [{ revision }],
@@ -52,7 +53,7 @@ async function dashboard(db, useAI, since) {
     "-" +
     Number(feedsCurrent) +
     "-" +
-    modelName(useAI);
+    model;
   if (since === version) return { version, health };
   if (cached?.version === version && now - cached.at < 60000)
     return {
@@ -76,15 +77,21 @@ async function dashboard(db, useAI, since) {
       ),
     ]);
   const storePosts = shop.map(decoded);
-  const sources = accounts.map((account, i) => ({
-    account,
-    ...health.find((h) => h.account === account),
-    latest: (i ? calls : storePosts)[0] || null,
-  }));
+  const sources = accounts.map((account, i) => {
+    const latest = (i ? calls : storePosts)[0];
+    return {
+      account,
+      ...health.find((h) => h.account === account),
+      latest: latest
+        ? { id: latest.id, text: latest.text, createdAt: latest.createdAt }
+        : null,
+    };
+  });
   const value = {
     version,
     days: forecast([...storePosts, ...calls], new Date(now), {
       useAI,
+      usePostEvents,
       openModel: feedsCurrent ? todayOpenModel : null,
       timingModel: timingCandidate,
       useCallOpening: true,
@@ -95,7 +102,7 @@ async function dashboard(db, useAI, since) {
     reports,
   };
   try {
-    await saveForecast(db, value, modelName(useAI), now);
+    await saveForecast(db, value, model, now);
     cached = { at: now, value, version };
   } catch (err) {
     // Never take the dashboard down because its audit write failed.
@@ -115,6 +122,7 @@ async function handle(req, env) {
         db,
         env.AI_ENABLED === "true",
         url.searchParams.get("since"),
+        env.AI_POST_EVENTS === "true",
       ),
     );
   if (req.method === "POST") {
@@ -163,9 +171,12 @@ async function handle(req, env) {
 }
 async function checkpoint(env) {
   const useAI = env.AI_ENABLED === "true";
+  const usePostEvents = env.AI_POST_EVENTS === "true";
   try {
-    if (await needsForecast(env.DB, modelName(useAI), Date.now()))
-      await dashboard(env.DB, useAI);
+    if (
+      await needsForecast(env.DB, modelName(useAI, usePostEvents), Date.now())
+    )
+      await dashboard(env.DB, useAI, null, usePostEvents);
   } catch (err) {
     console.error("forecast checkpoint", err.name);
   }
