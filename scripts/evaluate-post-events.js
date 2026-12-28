@@ -138,7 +138,11 @@ async function queuedRows(query, ids, failures) {
           const value = JSON.parse(result);
           if (value.id !== id || !Array.isArray(value.events))
             throw Error("invalid queue result");
-          returning.set(id, { id, events: value.events });
+          returning.set(id, {
+            id,
+            events: value.events,
+            candidates: value.candidates,
+          });
           continue;
         } catch {
           record("queueInvalidResult");
@@ -159,21 +163,11 @@ async function run(output) {
     POST_HASHES,
     PUBLIC_KEY,
     AI_TOKEN,
-    AI_PROXY_URL,
-    AI_PROXY_BEARER,
     AI_TRANSPORT,
   } = process.env;
   const token = AI_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
-  const queue = AI_TRANSPORT === "queue";
-  const proxy = AI_PROXY_URL != null;
-  if (
-    !/^[\da-f]{32}$/i.test(account) ||
-    (!queue &&
-      (proxy
-        ? !/^http:\/\/127\.0\.0\.1:\d{1,5}\/evaluate$/.test(AI_PROXY_URL) ||
-          !/^[\da-f]{64}$/.test(AI_PROXY_BEARER ?? "")
-        : !token))
-  )
+  const queue = AI_TRANSPORT !== "rest";
+  if (!/^[\da-f]{32}$/i.test(account) || (!queue && !token))
     throw Error("接続設定が不足しています");
   const hashes = String(POST_HASHES ?? "").split(",");
   if (
@@ -219,14 +213,7 @@ async function run(output) {
   const failures = new Map();
   const rows = queue
     ? await queuedRows(query, ids, failures)
-    : await directRows(
-        query,
-        ids,
-        failures,
-        proxy ? AI_PROXY_URL : null,
-        proxy ? AI_PROXY_BEARER : token,
-        account,
-      );
+    : await directRows(query, ids, failures, token, account);
   write(output, seal(rows, publicKey));
   console.log(
     JSON.stringify({
@@ -238,13 +225,11 @@ async function run(output) {
   );
 }
 
-async function directRows(query, ids, failures, proxy, token, account) {
+async function directRows(query, ids, failures, token, account) {
   const ai = {
     async run(model, input) {
       const response = await fetch(
-        proxy
-          ? proxy
-          : `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
+        `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
         {
           method: "POST",
           redirect: "error",
@@ -253,7 +238,7 @@ async function directRows(query, ids, failures, proxy, token, account) {
             Authorization: "Bearer " + token,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(proxy ? { model, input } : input),
+          body: JSON.stringify(input),
         },
       );
       if (!response.ok) {

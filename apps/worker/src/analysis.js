@@ -4,7 +4,7 @@ import { eventMessages, eventSchema, validatedEvents } from "./post-events.js";
 
 export const policy = Object.freeze({
   model: "@cf/meta/llama-4-scout-17b-16e-instruct",
-  version: 4,
+  version: 5,
   contextCount: 3,
   dailyLimit: 60,
   photoDailyLimit: 8,
@@ -83,7 +83,7 @@ export function decoded(p) {
   const { analysis, photoUrl: _photoUrl, ...post } = p;
   if (!analysis) return post;
   const { hints, version, analyzedAt } = JSON.parse(analysis);
-  return [2, 3, policy.version].includes(version) &&
+  return [2, 3, 4, policy.version].includes(version) &&
     hints &&
     Object.keys(hints).length
     ? { ...post, hints, ...(Number.isFinite(analyzedAt) ? { analyzedAt } : {}) }
@@ -138,14 +138,19 @@ export async function inferLegacy(ai, p, previous = []) {
   return hintsFor(p.text, res.response, previous);
 }
 
-export async function inferPostEvents(ai, p, previous = [], image = null) {
+export async function requestPostEvents(ai, p, previous = [], image = null) {
   const response = await ai.run(policy.model, {
     messages: eventMessages(p, previous, image),
     temperature: 0,
     max_tokens: policy.maxTokens,
     response_format: { type: "json_schema", json_schema: eventSchema },
   });
-  return validatedEvents(p, response.response, previous, {
+  return response.response;
+}
+
+export async function inferPostEvents(ai, p, previous = [], image = null) {
+  const response = await requestPostEvents(ai, p, previous, image);
+  return validatedEvents(p, response, previous, {
     hasPhoto: Boolean(image),
   });
 }

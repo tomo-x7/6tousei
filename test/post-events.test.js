@@ -16,6 +16,17 @@ const opening = {
 const validate = (text, events, extra = {}) =>
   validatedEvents({ ...shop, text, ...extra }, { events }).events;
 
+test("行番号から記帳の原文を取り出し、後続の別日の話題を混ぜない", () => {
+  const text = "中華そば\n\n記帳開始です\n本日は鯛\n明日は別の出汁";
+  const signup = { kind: "signup_start", dateRelation: "same", line: 2 };
+  const [event] = validate(text, [signup]);
+  assert.deepEqual(
+    [event.serviceDate, event.evidence],
+    ["2026-12-31", "記帳開始です"],
+  );
+  assert.deepEqual(validate(text, [{ ...signup, line: 4 }]), []);
+});
+
 test("本文の当日深夜と日付を明記した早朝を営業日に換算する", () => {
   const today = validate("１時半から開店", [opening])[0];
   assert.equal(today.serviceDate, "2026-12-31");

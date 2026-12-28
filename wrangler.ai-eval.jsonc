@@ -1,9 +1,0 @@
-{
-  "name": "rokutosei-ai-eval",
-  "main": "scripts/ai-eval-worker.js",
-  "compatibility_date": "2026-12-20",
-  "workers_dev": false,
-  "preview_urls": false,
-  "ai": { "binding": "AI", "remote": true },
-  "observability": { "enabled": false },
-}

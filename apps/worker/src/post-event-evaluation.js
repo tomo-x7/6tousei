@@ -1,4 +1,5 @@
-import { contextFor, inferPostEvents, policy } from "./analysis.js";
+import { contextFor, policy, requestPostEvents } from "./analysis.js";
+import { validatedEvents } from "./post-events.js";
 
 // Opt-in jobs are written by authorized D1 operators. This path never mutates posts.
 export async function runPostEventEvaluation(db, ai, now) {
@@ -53,12 +54,12 @@ export async function runPostEventEvaluation(db, ai, now) {
           )
           .bind(post.account, post.createdAt, policy.contextCount)
           .all();
-        const { events } = await inferPostEvents(
-          ai,
-          post,
-          contextFor(post, previous),
-        );
-        await save("done", JSON.stringify({ id, events }));
+        const context = contextFor(post, previous);
+        const raw = await requestPostEvents(ai, post, context);
+        const { events } = validatedEvents(post, raw, context);
+        const candidates = (typeof raw === "string" ? JSON.parse(raw) : raw)
+          .events;
+        await save("done", JSON.stringify({ id, events, candidates }));
       } catch {
         await save("failed", JSON.stringify({ id, failed: true }));
       }
