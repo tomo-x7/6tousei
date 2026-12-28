@@ -135,12 +135,14 @@ export function callBlocksAt(text, ms) {
 }
 
 function sameDayAnnouncement(text) {
-  if (!/^(?:本日|今日|きょう|今夜)(?:は|の営業|[、 ,:]|\s)/.test(text))
-    return text;
   const next = text.search(
     /[。!\n]\s*(?:なお[、,]?\s*)?(?:明後日|明日|あした|昨日|先日)(?=[はの、,\s]|休|営業)/,
   );
-  return next < 0 ? text : text.slice(0, next);
+  if (next < 0) return text;
+  const first = text.slice(0, next);
+  const current =
+    /(?:^|[。!\n])\s*(?:本日|今日|きょう|今夜)(?:は|の営業|[、 ,:]|\s)/;
+  return current.test(first) ? first : text;
 }
 export function isPrepCandidate(text) {
   if (typeof text !== "string") return false;

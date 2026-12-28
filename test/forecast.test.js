@@ -367,6 +367,35 @@ test("今日の休業を、別の文にある翌日の話題から区別する",
   assert.equal(day.status, "closed");
 });
 
+test("深夜の記帳開始を末尾の翌日の話題に結び付けない", () => {
+  const signup = post(
+    "12-28T00:51",
+    "中華そば\n\n記帳開始\n\n本日は鯛の出汁\n\n明日は別の出汁",
+  );
+  const [night, upcoming, later] = forecast([signup], at("12-28T01:01"));
+  assert.deepEqual(
+    [night.date, night.signup, night.menu],
+    ["2026-12-27", 1491, "中華そば"],
+  );
+  assert.equal(upcoming.status, "unknown");
+  assert.equal(later.status, "unknown");
+  assert.deepEqual(later.links, []);
+  const morning = at("12-28T08:00");
+  assert.equal(forecast([signup], morning)[1].status, "unknown");
+  assert.deepEqual(
+    outcomes([signup], morning).map(({ date, signup }) => [date, signup]),
+    [["2026-12-27", 1491]],
+  );
+
+  const future = post("12-28T00:51", "中華そば\n明日は19時から営業します");
+  const [today, tomorrow] = forecast([future], morning);
+  assert.equal(today.status, "unknown");
+  assert.deepEqual(
+    [tomorrow.date, tomorrow.status, tomorrow.start],
+    ["2026-12-29", "open", 1140],
+  );
+});
+
 test("記帳後の翌日付の夜営業と当夜の訂正を同じ回にまとめる", () => {
   const signup = post("12-22T21:33", "記帳開始です");
   const schedule = post("12-22T22:57", "12/23\n23:15〜6:00\n醤油らーめん");
