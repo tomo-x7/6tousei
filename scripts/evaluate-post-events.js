@@ -106,9 +106,18 @@ async function run(output) {
     POST_HASHES,
     PUBLIC_KEY,
     AI_TOKEN,
+    AI_PROXY_URL,
+    AI_PROXY_BEARER,
   } = process.env;
   const token = AI_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
-  if (!/^[\da-f]{32}$/i.test(account) || !token)
+  const proxy = AI_PROXY_URL != null;
+  if (
+    !/^[\da-f]{32}$/i.test(account) ||
+    (proxy
+      ? !/^http:\/\/127\.0\.0\.1:\d{1,5}\/evaluate$/.test(AI_PROXY_URL) ||
+        !/^[\da-f]{64}$/.test(AI_PROXY_BEARER ?? "")
+      : !token)
+  )
     throw Error("接続設定が不足しています");
   const hashes = String(POST_HASHES ?? "").split(",");
   if (
@@ -154,16 +163,18 @@ async function run(output) {
   const ai = {
     async run(model, input) {
       const response = await fetch(
-        `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
+        proxy
+          ? AI_PROXY_URL
+          : `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
         {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(30_000),
           headers: {
-            Authorization: "Bearer " + token,
+            Authorization: "Bearer " + (proxy ? AI_PROXY_BEARER : token),
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(input),
+          body: JSON.stringify(proxy ? { model, input } : input),
         },
       );
       if (!response.ok) {

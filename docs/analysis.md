@@ -10,6 +10,19 @@
 
 既存の60回/日の合計枠と画像8件/日を維持する。v4の最大出力は400トークン。実際の無料枠消費はトークン数と画像に依存する。旧v2・v3の結果は引き続き読み込む。
 
+### 実投稿での比較
+
+曖昧な日付、時刻訂正、通常の案内、仕込み、休業、雑談などを含む実投稿を抽出し、モデルの回答を確認する前に種別・営業日・時刻を記録する。判断が分かれる投稿を主要指標の対象外にし、未回答件数を記録する。採否は同じ投稿を両方式で評価した結果と、誤った営業確定の件数で判断する。
+
+ローカル評価は `scripts/score-post-events.js` を使う。ラベルと推論結果を `private/` に保管し、標準出力は集計だけにする。`scripts/evaluate-post-events.js prepare` で非公開のラベルから1回20件までの評価リクエストを作れる。Actionsには投稿IDのハッシュと一時公開鍵を渡す。暗号化された結果を `decrypt` でローカルに復号し、採点器に渡す。直接のAI APIを使う環境ではD1とWorkers AIの両方への権限が必要になる。
+
+```sh
+node scripts/evaluate-post-events.js prepare private/event-extractor-labels.json private/event-evaluation-key.pem private/event-evaluation-requests.json
+jq '.[0]' private/event-evaluation-requests.json | gh workflow run post-event-evaluation.yml --ref main --json
+node scripts/evaluate-post-events.js decrypt private/event-evaluation-key.pem private/event-extractor-results.json private/event-evaluation.json
+node scripts/score-post-events.js private/event-extractor-history.json private/event-extractor-labels.json private/event-extractor-results.json
+```
+
 ## 共通の運用と旧版の記録
 
 AI バインディングは wrangler.jsonc で宣言し、AI_ENABLED で解析を切り替える。npm run dev は --local と AI_ENABLED=false でリモート推論を無効にする。

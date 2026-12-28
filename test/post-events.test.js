@@ -82,6 +82,32 @@ test("原文にない時刻、日付、品名、否定や別種のイベント�
   );
 });
 
+test("明後日と午後付きの時刻を原文の根拠で検証する", () => {
+  const evidence = "明後日は午後7時から開店";
+  const event = {
+    ...opening,
+    dateRelation: "day_after_tomorrow",
+    time: "19:00",
+    timeEvidence: "午後7時",
+    evidence,
+  };
+  const [openingEvent] = validate(evidence, [event]);
+  assert.deepEqual(
+    [openingEvent.serviceDate, openingEvent.minute],
+    ["2027-01-03", 1140],
+  );
+  assert.deepEqual(
+    validate(evidence, [{ ...event, time: "07:00", timeEvidence: "7時" }]),
+    [],
+  );
+  assert.deepEqual(
+    validate(evidence, [
+      { ...event, dateRelation: "same", evidence: "午後7時から開店" },
+    ]),
+    [],
+  );
+});
+
 test("訂正は先行する同じ営業日の告知を参照し、呼出は連続したブロックを検証する", () => {
   const p = { ...shop, text: "1時半に変更します" };
   const event = {

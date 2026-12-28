@@ -10,6 +10,15 @@ on:
         description: Temporary RSA SPKI public key in Base64
         type: string
         required: true
+      ai_transport:
+        description: Workers AI access method
+        type: choice
+        options: [binding, rest]
+        default: binding
+      encrypted_log:
+        description: Include encrypted results in logs for artifact recovery
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,14 +40,46 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Install Wrangler for the temporary preview
+        if: inputs.ai_transport == 'binding'
+        run: npm ci
       - name: Evaluate and encrypt results
         env:
+          AI_TRANSPORT: ${{ inputs.ai_transport }}
           POST_HASHES: ${{ inputs.post_hashes }}
           PUBLIC_KEY: ${{ inputs.public_key }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           AI_TOKEN: ${{ secrets.AI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/evaluate-post-events.js run "$RUNNER_TEMP/event-evaluation.json"
+        run: |
+          if [[ "$AI_TRANSPORT" == binding ]]; then
+            AI_PROXY_BEARER="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+            echo "::add-mask::$AI_PROXY_BEARER"
+            export AI_PROXY_BEARER
+            export AI_PROXY_URL=http://127.0.0.1:18797/evaluate
+            npx --no-install wrangler dev --remote --config wrangler.ai-eval.jsonc --ip 127.0.0.1 --port 18797 --var "EVAL_BEARER:$AI_PROXY_BEARER" > "$RUNNER_TEMP/wrangler-eval.log" 2>&1 &
+            preview_pid=$!
+            trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+            ready=false
+            for attempt in {1..50}; do
+              if curl --fail --silent --max-time 1 --output /dev/null http://127.0.0.1:18797/health; then
+                ready=true
+                break
+              fi
+              if ! kill -0 "$preview_pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if [[ "$ready" != true ]]; then
+              echo "::error::Temporary Workers AI binding preview did not start."
+              exit 1
+            fi
+          fi
+          node scripts/evaluate-post-events.js run "$RUNNER_TEMP/event-evaluation.json"
+      - name: Publish encrypted recovery chunks
+        if: inputs.encrypted_log
+        run: |
+          base64 -w0 "$RUNNER_TEMP/event-evaluation.json" | fold -w 3000 | sed 's/^/EVENT_EVAL_CIPHERTEXT:/'
+          printf '\n'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: encrypted-post-event-evaluation
