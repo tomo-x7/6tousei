@@ -4,6 +4,6 @@
   "compatibility_date": "2026-12-20",
   "workers_dev": false,
   "preview_urls": false,
-  "ai": { "binding": "AI" },
+  "ai": { "binding": "AI", "remote": true },
   "observability": { "enabled": false },
 }

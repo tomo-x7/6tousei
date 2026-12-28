@@ -57,7 +57,8 @@ jobs:
             echo "::add-mask::$AI_PROXY_BEARER"
             export AI_PROXY_BEARER
             export AI_PROXY_URL=http://127.0.0.1:18797/evaluate
-            npx --no-install wrangler dev --remote --config wrangler.ai-eval.jsonc --ip 127.0.0.1 --port 18797 --var "EVAL_BEARER:$AI_PROXY_BEARER" > "$RUNNER_TEMP/wrangler-eval.log" 2>&1 &
+            preview_log="$RUNNER_TEMP/wrangler-eval.log"
+            npx --no-install wrangler dev --config wrangler.ai-eval.jsonc --ip 127.0.0.1 --port 18797 --var "EVAL_BEARER:$AI_PROXY_BEARER" > "$preview_log" 2>&1 &
             preview_pid=$!
             trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
             ready=false
@@ -70,7 +71,19 @@ jobs:
               sleep 1
             done
             if [[ "$ready" != true ]]; then
-              echo "::error::Temporary Workers AI binding preview did not start."
+              reason="local preview did not become ready"
+              if grep -Eiq 'register a workers\.dev subdomain|code:[[:space:]]*10063' "$preview_log"; then
+                reason="Workers subdomain setup is incomplete"
+              elif grep -Eiq 'authentication error|access token|not logged in|permission denied|not authorized|insufficient permissions|code:[[:space:]]*(10000|9109)' "$preview_log"; then
+                reason="Cloudflare authentication or permissions"
+              elif grep -Eiq 'not able to find account|account ID.*(required|missing)|multiple accounts' "$preview_log"; then
+                reason="Cloudflare account configuration"
+              elif grep -Eiq 'EADDRINUSE|address already in use' "$preview_log"; then
+                reason="local port already in use"
+              elif grep -Eiq 'could not (start|create).*session|error.*remote.*session|remote.*binding.*failed' "$preview_log"; then
+                reason="remote binding session could not be established"
+              fi
+              echo "::error::Temporary Workers AI binding setup failed ($reason)."
               exit 1
             fi
           fi
